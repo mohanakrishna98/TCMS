@@ -1,0 +1,6 @@
+{
+  "firestore": {
+    "database": "ai-studio-qanexus-f7e7806e-9566-4753-804b-4850c894f278",
+    "rules": "firestore.rules"
+  }
+}

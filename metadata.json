@@ -1,0 +1,6 @@
+{
+  "name": "QA Nexus",
+  "description": "Comprehensive QA management tool for test planning, execution, and defect tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

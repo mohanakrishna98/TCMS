@@ -1,0 +1,197 @@
+import React, { useState } from 'react';
+import { NavLink, Outlet, useParams, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users } from 'lucide-react';
+import { useQA } from '../context/QAContext';
+import { useAuth } from '../context/AuthContext';
+
+export default function Layout() {
+  const { projects, releases } = useQA();
+  const { releaseId } = useParams();
+  const navigate = useNavigate();
+  const { user, profile, signOut } = useAuth();
+  
+  // State for expanded projects in sidebar
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    projects.forEach(p => initial[p.id] = true);
+    return initial;
+  });
+
+  const toggleProject = (id: string) => {
+    setExpandedProjects(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const getInitials = (name: string | null) => {
+    if (!name) return 'U';
+    return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+  };
+
+  const navItems = releaseId ? [
+    { to: `/${releaseId}/planning`, icon: <LayoutDashboard size={18} />, label: 'Test Planning' },
+    { to: `/${releaseId}/cases`, icon: <FileSpreadsheet size={18} />, label: 'Test Cases' },
+    { to: `/${releaseId}/defects`, icon: <Bug size={18} />, label: 'Defects' },
+  ] : [];
+
+  const currentRelease = releases.find(r => r.id === releaseId);
+  const currentProject = projects.find(p => p.id === currentRelease?.projectId);
+
+  return (
+    <div className="flex h-screen bg-slate-50 text-slate-800 font-sans">
+      {/* Sidebar */}
+      <aside className="w-64 bg-slate-900 flex flex-col py-6 px-4">
+        <div className="flex items-center text-white font-extrabold text-xl mb-8 px-2 cursor-pointer" onClick={() => navigate('/')}>
+          <div className="w-6 h-6 bg-blue-500 rounded mr-3 flex items-center justify-center">
+            <Beaker className="text-white" size={16} />
+          </div>
+          QA Nexus
+        </div>
+        
+        <nav className="flex-1 overflow-y-auto">
+          <div className="mb-6 space-y-1">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-sm ${
+                  isActive
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`
+              }
+            >
+              <LayoutDashboard size={18} className="mr-2" />
+              Dashboard
+            </NavLink>
+            <NavLink
+              to="/projects"
+              className={({ isActive }) =>
+                `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-sm ${
+                  isActive
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`
+              }
+            >
+              <Folder size={18} className="mr-2" />
+              Projects
+            </NavLink>
+            <NavLink
+              to="/team"
+              className={({ isActive }) =>
+                `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-sm ${
+                  isActive
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`
+              }
+            >
+              <Users size={18} className="mr-2" />
+              Team
+            </NavLink>
+          </div>
+
+          <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-2">
+            Projects
+          </div>
+          {projects.map(project => {
+            const projectReleases = releases.filter(r => r.projectId === project.id);
+            const isExpanded = expandedProjects[project.id];
+            
+            return (
+              <div key={project.id} className="mb-4">
+                <button 
+                  onClick={() => toggleProject(project.id)}
+                  className="w-full flex items-center text-slate-300 hover:text-white font-semibold text-sm mb-2 px-2 transition-colors"
+                >
+                  {isExpanded ? <ChevronDown size={16} className="mr-1" /> : <ChevronRight size={16} className="mr-1" />}
+                  <Folder size={16} className="mr-2" />
+                  {project.name}
+                </button>
+                
+                {isExpanded && (
+                  <ul className="space-y-1 ml-4 border-l border-slate-700 pl-2">
+                    {projectReleases.map(release => (
+                      <li key={release.id}>
+                        <NavLink
+                          to={`/${release.id}/planning`}
+                          className={({ isActive }) =>
+                            `flex items-center px-3 py-2 rounded-md transition-colors text-sm ${
+                              releaseId === release.id
+                                ? 'bg-slate-800 text-white font-medium'
+                                : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                            }`
+                          }
+                        >
+                          <Rocket size={14} className="mr-2 text-slate-500" />
+                          {release.name}
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+        
+        <div className="pt-4 border-t border-slate-800 mt-4">
+          <button className="flex items-center text-sm text-slate-400 hover:text-white transition-colors w-full px-4 py-3 rounded-md hover:bg-slate-800">
+            <Settings size={18} className="mr-3" />
+            Settings
+          </button>
+          <div className="flex items-center justify-between px-4 py-3 mt-2">
+            <div className="flex items-center flex-1 overflow-hidden">
+              <div className="w-8 h-8 bg-blue-600 rounded-full mr-3 flex-shrink-0 flex items-center justify-center text-white text-xs font-medium">
+                {getInitials(user?.displayName || user?.email)}
+              </div>
+              <div className="text-sm text-slate-200 truncate">
+                <div className="font-medium truncate">{user?.displayName || 'User'}</div>
+                <div className="text-xs text-slate-500 truncate">{profile?.role === 'admin' ? 'Administrator' : 'User'}</div>
+              </div>
+            </div>
+            <button onClick={signOut} className="text-slate-500 hover:text-red-400 p-2 rounded-md transition-colors" title="Sign Out">
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col overflow-hidden">
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 z-10">
+          <div className="flex items-center">
+            <h2 className="text-xl font-semibold text-slate-800">
+              {currentProject && currentRelease ? (
+                <span>{currentProject.name} <span className="text-slate-400 font-normal mx-2">/</span> {currentRelease.name}</span>
+              ) : 'System Overview'}
+            </h2>
+          </div>
+          
+          {releaseId && (
+            <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
+              {navItems.map(item => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    `flex items-center px-4 py-1.5 rounded-md transition-colors text-sm font-medium ${
+                      isActive
+                        ? 'bg-white text-blue-600 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`
+                  }
+                >
+                  <span className="mr-2">{item.icon}</span>
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+          )}
+        </header>
+        <div className="flex-1 overflow-auto p-6 md:p-8 bg-slate-50">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+}
