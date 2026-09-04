@@ -18,6 +18,7 @@ export interface Release {
 
 export interface TestCase {
   id: string;
+  displayId?: string;
   releaseId: string;
   suite: string;
   title: string;
@@ -33,6 +34,7 @@ export interface TestCase {
 
 export interface Defect {
   id: string;
+  displayId?: string;
   releaseId: string;
   title: string;
   description: string;

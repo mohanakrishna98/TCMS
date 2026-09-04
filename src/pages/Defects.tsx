@@ -19,7 +19,7 @@ export default function Defects() {
 
   const filteredDefects = activeDefects.filter(d => 
     d.title.toLowerCase().includes(search.toLowerCase()) || 
-    d.id.toLowerCase().includes(search.toLowerCase())
+    (d.displayId || d.id).toLowerCase().includes(search.toLowerCase())
   );
 
   const handleOpenNew = () => {
@@ -36,7 +36,7 @@ export default function Defects() {
 
   const handleExportExcel = () => {
     const data = activeDefects.map(d => ({
-      'ID': d.id,
+      'ID': d.displayId || d.id,
       'Title': d.title,
       'Description': d.description,
       'Severity': d.severity,
@@ -119,11 +119,13 @@ export default function Defects() {
               {filteredDefects.map((defect) => (
                 <tr key={defect.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="text-sm font-semibold font-mono text-indigo-500 flex items-center">
-                      <Bug size={14} className="mr-1.5" /> {defect.id}
+                    <div className="text-sm font-semibold font-mono text-indigo-500 flex items-center" title={defect.id}>
+                      <Bug size={14} className="mr-1.5" /> {defect.displayId || defect.id.substring(0, 8) + '...'}
                     </div>
                     {defect.testCaseId && (
-                      <div className="text-xs text-slate-500 mt-1">Found in: {defect.testCaseId}</div>
+                      <div className="text-xs text-slate-500 mt-1">
+                        Found in: {activeTestCases.find(tc => tc.id === defect.testCaseId)?.displayId || defect.testCaseId.substring(0, 8)}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-3">
@@ -239,7 +241,7 @@ export default function Defects() {
                   <select name="testCaseId" defaultValue={editingDefect?.testCaseId || ''} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
                     <option value="">None</option>
                     {activeTestCases.map(tc => (
-                      <option key={tc.id} value={tc.id}>{tc.id} - {tc.title}</option>
+                      <option key={tc.id} value={tc.id}>{tc.displayId || tc.id.substring(0, 8)} - {tc.title}</option>
                     ))}
                   </select>
                 </div>

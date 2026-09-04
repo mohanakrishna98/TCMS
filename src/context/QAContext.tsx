@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { TestCase, Defect, Project, Release } from '../types';
-import { db } from '../lib/firebase';
-import { collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, getDocs, writeBatch } from 'firebase/firestore';
+import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 
 interface QAContextType {
@@ -18,6 +17,7 @@ interface QAContextType {
   addTestCase: (tc: Omit<TestCase, 'id' | 'updatedAt'>) => Promise<void>;
   updateTestCase: (id: string, tc: Partial<TestCase>) => Promise<void>;
   deleteTestCase: (id: string) => Promise<void>;
+  deleteTestCases: (ids: string[]) => Promise<string[]>;
   addDefect: (defect: Omit<Defect, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   updateDefect: (id: string, defect: Partial<Defect>) => Promise<void>;
   deleteDefect: (id: string) => Promise<void>;
@@ -34,6 +34,24 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   const [defects, setDefects] = useState<Defect[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const fetchData = async () => {
+    try {
+      const [pRes, rRes, tRes, dRes] = await Promise.all([
+        supabase.from('projects').select('*'),
+        supabase.from('releases').select('*'),
+        supabase.from('testCases').select('*'),
+        supabase.from('defects').select('*'),
+      ]);
+
+      if (pRes.data) setProjects(pRes.data);
+      if (rRes.data) setReleases(rRes.data);
+      if (tRes.data) setTestCases(tRes.data);
+      if (dRes.data) setDefects(dRes.data);
+    } catch (err) {
+      console.error("Error fetching data:", err);
+    }
+  };
+
   useEffect(() => {
     if (!user) {
       setProjects([]);
@@ -45,105 +63,182 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     }
 
     setLoading(true);
+    fetchData().finally(() => setLoading(false));
 
-    const unsubProjects = onSnapshot(collection(db, 'projects'), (snapshot) => {
-      setProjects(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project)));
-    }, (error) => console.error("Error fetching projects:", error));
-    const unsubReleases = onSnapshot(collection(db, 'releases'), (snapshot) => {
-      setReleases(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Release)));
-    }, (error) => console.error("Error fetching releases:", error));
-    const unsubTestCases = onSnapshot(collection(db, 'test_cases'), (snapshot) => {
-      setTestCases(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TestCase)));
-    }, (error) => console.error("Error fetching test cases:", error));
-    const unsubDefects = onSnapshot(collection(db, 'defects'), (snapshot) => {
-      setDefects(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Defect)));
-    }, (error) => console.error("Error fetching defects:", error));
+    const pSub = supabase.channel('projects').on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, (payload) => {
+      if (payload.eventType === 'INSERT') setProjects(prev => prev.some(p => p.id === payload.new.id) ? prev : [...prev, payload.new as Project]);
+      else if (payload.eventType === 'UPDATE') setProjects(prev => prev.map(p => p.id === payload.new.id ? (payload.new as Project) : p));
+      else if (payload.eventType === 'DELETE') setProjects(prev => prev.filter(p => p.id !== payload.old.id));
+    }).subscribe();
 
-    // Seed initial data if projects is empty to match previous local mock state (optional)
-    const seedData = async () => {
-      try {
-        const pSnap = await getDocs(collection(db, 'projects'));
-        if (pSnap.empty) {
-          const batch = writeBatch(db);
-          
-          const p1 = doc(collection(db, 'projects'));
-          batch.set(p1, { name: 'E-Commerce Platform' });
-          const p2 = doc(collection(db, 'projects'));
-          batch.set(p2, { name: 'Mobile App' });
+    const rSub = supabase.channel('releases').on('postgres_changes', { event: '*', schema: 'public', table: 'releases' }, (payload) => {
+      if (payload.eventType === 'INSERT') setReleases(prev => prev.some(r => r.id === payload.new.id) ? prev : [...prev, payload.new as Release]);
+      else if (payload.eventType === 'UPDATE') setReleases(prev => prev.map(r => r.id === payload.new.id ? (payload.new as Release) : r));
+      else if (payload.eventType === 'DELETE') setReleases(prev => prev.filter(r => r.id !== payload.old.id));
+    }).subscribe();
 
-          const r1 = doc(collection(db, 'releases'));
-          batch.set(r1, { projectId: p1.id, name: 'v2.8.5 Sprint 4', status: 'Active' });
-          
-          await batch.commit();
-        }
-      } catch (err) {
-        console.error("Error seeding data:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    seedData();
+    const tSub = supabase.channel('testCases').on('postgres_changes', { event: '*', schema: 'public', table: 'testCases' }, (payload) => {
+      if (payload.eventType === 'INSERT') setTestCases(prev => prev.some(t => t.id === payload.new.id) ? prev : [...prev, payload.new as TestCase]);
+      else if (payload.eventType === 'UPDATE') setTestCases(prev => prev.map(t => t.id === payload.new.id ? (payload.new as TestCase) : t));
+      else if (payload.eventType === 'DELETE') setTestCases(prev => prev.filter(t => t.id !== payload.old.id));
+    }).subscribe();
+
+    const dSub = supabase.channel('defects').on('postgres_changes', { event: '*', schema: 'public', table: 'defects' }, (payload) => {
+      if (payload.eventType === 'INSERT') setDefects(prev => prev.some(d => d.id === payload.new.id) ? prev : [...prev, payload.new as Defect]);
+      else if (payload.eventType === 'UPDATE') setDefects(prev => prev.map(d => d.id === payload.new.id ? (payload.new as Defect) : d));
+      else if (payload.eventType === 'DELETE') setDefects(prev => prev.filter(d => d.id !== payload.old.id));
+    }).subscribe();
 
     return () => {
-      unsubProjects();
-      unsubReleases();
-      unsubTestCases();
-      unsubDefects();
+      supabase.removeChannel(pSub);
+      supabase.removeChannel(rSub);
+      supabase.removeChannel(tSub);
+      supabase.removeChannel(dSub);
     };
   }, [user]);
 
   const addProject = async (project: Omit<Project, 'id'>) => {
-    const newDoc = doc(collection(db, 'projects'));
-    await setDoc(newDoc, project);
+    const { data } = await supabase.from('projects').insert(project).select().single();
+    if (data) setProjects(prev => [...prev, data]);
   };
 
   const updateProject = async (id: string, updates: Partial<Project>) => {
-    await updateDoc(doc(db, 'projects', id), updates);
+    const { data } = await supabase.from('projects').update(updates).eq('id', id).select().single();
+    if (data) setProjects(prev => prev.map(p => p.id === id ? data : p));
   };
 
   const deleteProject = async (id: string) => {
-    await deleteDoc(doc(db, 'projects', id));
+    await supabase.from('projects').delete().eq('id', id);
+    setProjects(prev => prev.filter(p => p.id !== id));
   };
 
   const addRelease = async (release: Omit<Release, 'id'>) => {
-    const newDoc = doc(collection(db, 'releases'));
-    await setDoc(newDoc, release);
+    const { data } = await supabase.from('releases').insert(release).select().single();
+    if (data) setReleases(prev => [...prev, data]);
   };
 
   const updateRelease = async (id: string, updates: Partial<Release>) => {
-    await updateDoc(doc(db, 'releases', id), updates);
+    const { data } = await supabase.from('releases').update(updates).eq('id', id).select().single();
+    if (data) setReleases(prev => prev.map(r => r.id === id ? data : r));
   };
 
   const deleteRelease = async (id: string) => {
-    await deleteDoc(doc(db, 'releases', id));
+    await supabase.from('releases').delete().eq('id', id);
+    setReleases(prev => prev.filter(r => r.id !== id));
   };
 
   const addTestCase = async (tc: Omit<TestCase, 'id' | 'updatedAt'>) => {
-    const newDoc = doc(collection(db, 'test_cases'));
-    await setDoc(newDoc, { ...tc, updatedAt: new Date().toISOString() });
+    let displayId = tc.displayId;
+    if (!displayId) {
+      const maxId = testCases.reduce((max, t) => {
+        if (t.displayId && t.displayId.startsWith('TC-')) {
+          const num = parseInt(t.displayId.replace('TC-', ''), 10);
+          return !isNaN(num) && num > max ? num : max;
+        }
+        return max;
+      }, 0);
+      displayId = `TC-${String(maxId + 1).padStart(3, '0')}`;
+    }
+    const { data } = await supabase.from('testCases').insert({ ...tc, displayId }).select().single();
+    if (data) setTestCases(prev => [...prev, data]);
   };
 
   const updateTestCase = async (id: string, updates: Partial<TestCase>) => {
-    await updateDoc(doc(db, 'test_cases', id), { ...updates, updatedAt: new Date().toISOString() });
+    const { data } = await supabase.from('testCases').update({ ...updates, updatedAt: new Date().toISOString() }).eq('id', id).select().single();
+    if (data) setTestCases(prev => prev.map(t => t.id === id ? data : t));
   };
 
   const deleteTestCase = async (id: string) => {
-    await deleteDoc(doc(db, 'test_cases', id));
+    const { error } = await supabase.from('testCases').delete().eq('id', id);
+    if (error) {
+      console.error("Delete error:", error);
+      alert("Failed to delete test case: " + error.message);
+    } else {
+      setTestCases(prev => prev.filter(t => t.id !== id));
+    }
+  };
+
+  const deleteTestCases = async (ids: string[]): Promise<string[]> => {
+    // 1. Verify and clean the IDs by strictly comparing against currently known test cases
+    const validIds = ids.filter(id => testCases.some(tc => tc.id === id));
+    
+    if (validIds.length === 0) {
+      console.warn("No valid IDs provided for bulk deletion.", ids);
+      return [];
+    }
+
+    let hasError = false;
+    let errorMessage = '';
+    const successfulIds: string[] = [];
+
+    // 2. Perform bulk deletion using the highly atomic .in() operator
+    // We do it in chunks of 20 to safely handle potentially large lists
+    const chunkSize = 20;
+    for (let i = 0; i < validIds.length; i += chunkSize) {
+      const chunk = validIds.slice(i, i + chunkSize);
+      
+      try {
+        const { error, data } = await supabase
+          .from('testCases')
+          .delete()
+          .in('id', chunk)
+          .select('id');
+
+        if (error) {
+          hasError = true;
+          errorMessage = error.message;
+          console.error(`Error in bulk delete chunk:`, error);
+        } else if (data) {
+          // data will contain the rows actually deleted
+          successfulIds.push(...data.map(d => d.id));
+        } else {
+          // If no data returned but no error (rare), fallback to assuming chunk succeeded
+          successfulIds.push(...chunk);
+        }
+      } catch (err) {
+        hasError = true;
+        errorMessage = String(err);
+        console.error("Exception in bulk delete:", err);
+      }
+    }
+
+    // 3. Immediately update UI state to remove successfully deleted records
+    if (successfulIds.length > 0) {
+      setTestCases(prev => prev.filter(t => !successfulIds.includes(t.id)));
+    }
+
+    if (hasError) {
+      alert("Some test cases could not be deleted. Error: " + errorMessage);
+    }
+    
+    return successfulIds;
   };
 
   const addDefect = async (defect: Omit<Defect, 'id' | 'createdAt' | 'updatedAt'>) => {
+    let displayId = defect.displayId;
+    if (!displayId) {
+      const maxId = defects.reduce((max, d) => {
+        if (d.displayId && d.displayId.startsWith('DEF-')) {
+          const num = parseInt(d.displayId.replace('DEF-', ''), 10);
+          return !isNaN(num) && num > max ? num : max;
+        }
+        return max;
+      }, 0);
+      displayId = `DEF-${String(maxId + 1).padStart(3, '0')}`;
+    }
     const now = new Date().toISOString();
-    const newDoc = doc(collection(db, 'defects'));
-    await setDoc(newDoc, { ...defect, createdAt: now, updatedAt: now });
+    const { data } = await supabase.from('defects').insert({ ...defect, displayId, createdAt: now, updatedAt: now }).select().single();
+    if (data) setDefects(prev => [...prev, data]);
   };
 
   const updateDefect = async (id: string, updates: Partial<Defect>) => {
-    await updateDoc(doc(db, 'defects', id), { ...updates, updatedAt: new Date().toISOString() });
+    const { data } = await supabase.from('defects').update({ ...updates, updatedAt: new Date().toISOString() }).eq('id', id).select().single();
+    if (data) setDefects(prev => prev.map(d => d.id === id ? data : d));
   };
 
   const deleteDefect = async (id: string) => {
-    await deleteDoc(doc(db, 'defects', id));
+    await supabase.from('defects').delete().eq('id', id);
+    setDefects(prev => prev.filter(d => d.id !== id));
   };
 
   return (
@@ -151,7 +246,7 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       projects, releases, testCases, defects, loading,
       addProject, updateProject, deleteProject,
       addRelease, updateRelease, deleteRelease,
-      addTestCase, updateTestCase, deleteTestCase, 
+      addTestCase, updateTestCase, deleteTestCase, deleteTestCases, 
       addDefect, updateDefect, deleteDefect 
     }}>
       {children}

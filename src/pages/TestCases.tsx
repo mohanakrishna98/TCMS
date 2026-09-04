@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { TestCase, Priority, TestStatus } from '../types';
@@ -8,22 +8,73 @@ import ImageUpload from '../components/ImageUpload';
 
 export default function TestCases() {
   const { releaseId } = useParams();
-  const { testCases, addTestCase, updateTestCase, deleteTestCase } = useQA();
+  const { testCases, addTestCase, updateTestCase, deleteTestCase, deleteTestCases } = useQA();
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCase, setEditingCase] = useState<TestCase | null>(null);
   const [stepsText, setStepsText] = useState('');
   const [modalImages, setModalImages] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync selectedIds with available testCases (e.g. if one is deleted individually)
+  useEffect(() => {
+    setSelectedIds(prev => {
+      const validIds = prev.filter(id => testCases.some(tc => tc.id === id));
+      return validIds.length === prev.length ? prev : validIds;
+    });
+  }, [testCases]);
 
   // Use all cases if no releaseId (e.g. global view if needed)
   const activeCases = releaseId ? testCases.filter(tc => tc.releaseId === releaseId) : testCases;
 
   const filteredCases = activeCases.filter(tc => 
     tc.title.toLowerCase().includes(search.toLowerCase()) || 
-    tc.id.toLowerCase().includes(search.toLowerCase()) ||
+    (tc.displayId || tc.id).toLowerCase().includes(search.toLowerCase()) ||
     tc.suite.toLowerCase().includes(search.toLowerCase())
   );
+
+  const sortedCases = [...filteredCases].sort((a, b) => {
+    const idA = a.displayId || a.id;
+    const idB = b.displayId || b.id;
+    // Extract numbers for proper numeric sorting if possible
+    const numA = parseInt(idA.replace(/\D/g, ''), 10);
+    const numB = parseInt(idB.replace(/\D/g, ''), 10);
+    
+    if (!isNaN(numA) && !isNaN(numB) && idA.startsWith('TC-') && idB.startsWith('TC-')) {
+      return sortOrder === 'asc' ? numA - numB : numB - numA;
+    }
+    return sortOrder === 'asc' ? idA.localeCompare(idB) : idB.localeCompare(idA);
+  });
+
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      setSelectedIds(sortedCases.map(tc => tc.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleSelectOne = (id: string) => {
+    setSelectedIds(prev => 
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  };
+
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleBulkDelete = async () => {
+    if (window.confirm(`Are you sure you want to delete ${selectedIds.length} test cases? This may take a moment for large selections.`)) {
+      setIsDeleting(true);
+      try {
+        const successfulIds = await deleteTestCases(selectedIds);
+        setSelectedIds(prev => prev.filter(id => !successfulIds.includes(id)));
+      } finally {
+        setIsDeleting(false);
+      }
+    }
+  };
 
   const handleOpenNew = () => {
     setEditingCase(null);
@@ -70,8 +121,20 @@ export default function TestCases() {
         const worksheet = workbook.Sheets[firstSheetName];
         const json = XLSX.utils.sheet_to_json<any>(worksheet);
 
+        let currentMaxId = testCases.reduce((max, t) => {
+          if (t.displayId && t.displayId.startsWith('TC-')) {
+            const num = parseInt(t.displayId.replace('TC-', ''), 10);
+            return !isNaN(num) && num > max ? num : max;
+          }
+          return max;
+        }, 0);
+
         json.forEach((row) => {
+          currentMaxId++;
+          const newDisplayId = `TC-${String(currentMaxId).padStart(3, '0')}`;
+          
           addTestCase({
+            displayId: row['ID'] && String(row['ID']).startsWith('TC-') ? row['ID'] : newDisplayId,
             suite: row['Suite'] || row['Test Suite'] || 'General',
             title: row['Test Case'] || row['Title'] || 'Untitled',
             description: row['Steps'] || row['Description'] || '',
@@ -98,7 +161,7 @@ export default function TestCases() {
 
   const handleExportExcel = () => {
     const data = activeCases.map(tc => ({
-      'ID': tc.id,
+      'ID': tc.displayId || tc.id,
       'Test Suite': tc.suite,
       'Test Case': tc.title,
       'Steps': tc.description,
@@ -182,13 +245,41 @@ export default function TestCases() {
               className="w-full pl-10 pr-4 py-2 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
             />
           </div>
+          {selectedIds.length > 0 && (
+            <button 
+              onClick={handleBulkDelete}
+              disabled={isDeleting}
+              className={`bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2 rounded-md font-medium transition-colors flex items-center text-sm ${isDeleting ? 'opacity-50 cursor-not-allowed' : ''}`}
+            >
+              <Trash2 size={18} className={`mr-2 ${isDeleting ? 'animate-pulse' : ''}`} />
+              {isDeleting ? `Deleting...` : `Delete ${selectedIds.length} Selected`}
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-auto">
           <table className="min-w-full divide-y divide-slate-100">
             <thead className="bg-white sticky top-0 z-10 border-b-2 border-slate-100">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">ID</th>
+                <th className="px-4 py-3 text-left w-10">
+                  <input 
+                    type="checkbox" 
+                    onChange={handleSelectAll} 
+                    checked={selectedIds.length > 0 && selectedIds.length === sortedCases.length} 
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                </th>
+                <th 
+                  className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase cursor-pointer hover:bg-slate-50 transition-colors"
+                  onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                >
+                  <div className="flex items-center">
+                    ID
+                    <span className="ml-1 text-slate-400">
+                      {sortOrder === 'asc' ? '↑' : '↓'}
+                    </span>
+                  </div>
+                </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Test Case</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Steps</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Expected Result</th>
@@ -199,49 +290,71 @@ export default function TestCases() {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-slate-100">
-              {filteredCases.map((tc) => (
+              {sortedCases.map((tc) => (
                 <tr key={tc.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold font-mono text-indigo-500">{tc.id}</td>
-                  <td className="px-4 py-3 text-sm font-medium text-slate-800 min-w-[150px] max-w-[200px] truncate" title={tc.title}>
-                    <div className="flex items-center space-x-1">
-                      <span>{tc.title}</span>
-                      {tc.imageUrls && tc.imageUrls.length > 0 && (
-                        <ImageIcon size={14} className="text-blue-500 flex-shrink-0" title={`${tc.imageUrls.length} attachment(s)`} />
-                      )}
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <input 
+                      type="checkbox" 
+                      checked={selectedIds.includes(tc.id)}
+                      onChange={() => handleSelectOne(tc.id)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold font-mono text-indigo-500" title={tc.id}>
+                    {tc.displayId || tc.id.substring(0, 8) + '...'}
+                  </td>
+                  <td className="px-4 py-3 text-sm font-medium text-slate-800 min-w-[200px]">
+                    <div className="flex flex-col space-y-1">
+                      <div className="flex items-center space-x-1">
+                        <span className="whitespace-pre-wrap break-words">{tc.title}</span>
+                        {tc.imageUrls && tc.imageUrls.length > 0 && (
+                          <ImageIcon size={14} className="text-blue-500 flex-shrink-0" title={`${tc.imageUrls.length} attachment(s)`} />
+                        )}
+                      </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[200px] max-w-[250px]">
-                    <div className="whitespace-pre-wrap">{tc.description}</div>
+                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[200px]">
+                    <div className="whitespace-pre-wrap break-words">{tc.description}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[150px] max-w-[200px] truncate" title={tc.expectedResult}>
-                    {tc.expectedResult}
+                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[200px]">
+                    <div className="whitespace-pre-wrap break-words">{tc.expectedResult}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[150px] max-w-[200px] truncate" title={tc.actualResult || ''}>
-                    {tc.actualResult || '-'}
+                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[200px]">
+                    <div className="whitespace-pre-wrap break-words">{tc.actualResult || '-'}</div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className={`px-2.5 py-0.5 inline-flex text-xs font-semibold uppercase tracking-wide rounded-full ${statusColors[tc.status]}`}>
-                      {tc.status}
-                    </span>
+                    <select
+                      value={tc.status}
+                      onChange={(e) => updateTestCase(tc.id, { status: e.target.value as TestStatus })}
+                      className={`px-2 py-1 text-xs font-semibold uppercase tracking-wide rounded-full border-0 cursor-pointer focus:ring-2 focus:ring-blue-500 ${statusColors[tc.status]}`}
+                    >
+                      <option value="Untested" className="bg-white text-slate-800">UNTESTED</option>
+                      <option value="Passed" className="bg-white text-slate-800">PASSED</option>
+                      <option value="Failed" className="bg-white text-slate-800">FAILED</option>
+                      <option value="Blocked" className="bg-white text-slate-800">BLOCKED</option>
+                    </select>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[150px] max-w-[200px] truncate" title={tc.comments || ''}>
-                    {tc.comments || '-'}
+                  <td className="px-4 py-3 text-xs text-slate-600 min-w-[200px]">
+                    <div className="whitespace-pre-wrap break-words">{tc.comments || '-'}</div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
                     <div className="flex items-center justify-end space-x-2">
                       <button onClick={() => handleOpenEdit(tc)} className="text-slate-400 hover:text-blue-500 p-1">
                         <Edit2 size={16} />
                       </button>
-                      <button onClick={() => deleteTestCase(tc.id)} className="text-slate-400 hover:text-red-500 p-1">
+                      <button onClick={async () => {
+                        await deleteTestCase(tc.id);
+                        setSelectedIds(prev => prev.filter(id => id !== tc.id));
+                      }} className="text-slate-400 hover:text-red-500 p-1">
                         <Trash2 size={16} />
                       </button>
                     </div>
                   </td>
                 </tr>
               ))}
-              {filteredCases.length === 0 && (
+              {sortedCases.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={9} className="px-4 py-10 text-center text-slate-400">
                     No test cases found.
                   </td>
                 </tr>

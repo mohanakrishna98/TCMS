@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../lib/firebase';
-import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
+import { supabase } from '../lib/supabase';
 import { Users, Shield, User, Copy, Check } from 'lucide-react';
 
 export default function Team() {
@@ -16,9 +15,9 @@ export default function Team() {
 
   const fetchUsers = async () => {
     try {
-      const querySnapshot = await getDocs(collection(db, 'users'));
-      const usersData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setUsers(usersData);
+      const { data, error } = await supabase.from('users').select('*');
+      if (error) throw error;
+      if (data) setUsers(data);
     } catch (err) {
       console.error('Error fetching users:', err);
     } finally {
@@ -29,8 +28,8 @@ export default function Team() {
   const promoteToAdmin = async (userId: string) => {
     if (profile?.role !== 'admin') return;
     try {
-      await updateDoc(doc(db, 'users', userId), { role: 'admin' });
-      fetchUsers(); // refresh
+      await supabase.from('users').update({ role: 'admin' }).eq('id', userId);
+      fetchUsers();
     } catch (err) {
       console.error('Error updating role:', err);
     }
@@ -39,8 +38,8 @@ export default function Team() {
   const demoteToUser = async (userId: string) => {
     if (profile?.role !== 'admin') return;
     try {
-      await updateDoc(doc(db, 'users', userId), { role: 'user' });
-      fetchUsers(); // refresh
+      await supabase.from('users').update({ role: 'user' }).eq('id', userId);
+      fetchUsers();
     } catch (err) {
       console.error('Error updating role:', err);
     }
