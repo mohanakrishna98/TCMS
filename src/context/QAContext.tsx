@@ -98,7 +98,12 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const addProject = async (project: Omit<Project, 'id'>) => {
-    const { data } = await supabase.from('projects').insert(project).select().single();
+    // teamId should be injected by the WorkspaceContext if not present
+    const { data, error } = await supabase.from('projects').insert(project).select().single();
+    if (error) {
+      console.error('Error adding project:', error);
+      throw error;
+    }
     if (data) setProjects(prev => [...prev, data]);
   };
 

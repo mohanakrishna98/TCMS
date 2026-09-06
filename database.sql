@@ -26,10 +26,12 @@ CREATE TABLE IF NOT EXISTS "testCases" (
   "displayId" TEXT,
   "releaseId" UUID REFERENCES releases(id) ON DELETE CASCADE,
   suite TEXT NOT NULL,
+  functionality TEXT,
   title TEXT NOT NULL,
   description TEXT,
   "expectedResult" TEXT,
   "actualResult" TEXT,
+  "assignedTo" TEXT,
   comments TEXT,
   priority TEXT,
   status TEXT DEFAULT 'Untested',
@@ -104,3 +106,40 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
 
+-- Create custom roles table
+CREATE TABLE IF NOT EXISTS roles (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  permissions JSONB DEFAULT '{"manageSettings": false, "manageTeam": false, "viewTestCases": true, "viewDefects": true, "editProfile": true}'::jsonb
+);
+
+-- Insert default roles
+INSERT INTO roles (id, name, permissions) VALUES ('00000000-0000-0000-0000-000000000001', 'Admin', '{"manageSettings": true, "manageTeam": true, "viewTestCases": true, "viewDefects": true, "editProfile": true}'::jsonb) ON CONFLICT (name) DO NOTHING;
+INSERT INTO roles (id, name, permissions) VALUES ('00000000-0000-0000-0000-000000000002', 'User', '{"manageSettings": false, "manageTeam": false, "viewTestCases": true, "viewDefects": true, "editProfile": true}'::jsonb) ON CONFLICT (name) DO NOTHING;
+
+-- Add roleId to users table
+ALTER TABLE users ADD COLUMN IF NOT EXISTS "roleId" UUID REFERENCES roles(id) ON DELETE SET NULL;
+
+-- Update existing users to link to roles based on their text role
+UPDATE users SET "roleId" = '00000000-0000-0000-0000-000000000001' WHERE role = 'admin' AND "roleId" IS NULL;
+UPDATE users SET "roleId" = '00000000-0000-0000-0000-000000000002' WHERE role = 'user' AND "roleId" IS NULL;
+
+-- Create settings table
+CREATE TABLE IF NOT EXISTS settings (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  type TEXT NOT NULL UNIQUE,
+  data JSONB DEFAULT '{}'::jsonb
+);
+
+-- Insert default global settings
+INSERT INTO settings (type, data) VALUES ('global', '{"testCasesHiddenColumns": [], "defectsHiddenColumns": [], "profileRestriction": "none"}'::jsonb) ON CONFLICT (type) DO NOTHING;
+
+-- Update RLS for roles and settings
+ALTER TABLE roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow all actions for authenticated users" ON roles;
+DROP POLICY IF EXISTS "Allow all actions for authenticated users" ON settings;
+
+CREATE POLICY "Allow all actions for authenticated users" ON roles FOR ALL TO authenticated USING (true);
+CREATE POLICY "Allow all actions for authenticated users" ON settings FOR ALL TO authenticated USING (true);

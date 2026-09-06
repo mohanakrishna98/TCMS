@@ -2,11 +2,21 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { User } from '@supabase/supabase-js';
 
+import { AppRole } from '../types';
+
 export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string | null;
-  role: 'admin' | 'user';
+  role: string;
+  roleId?: string;
+  permissions: {
+    manageSettings: boolean;
+    manageTeam: boolean;
+    viewTestCases: boolean;
+    viewDefects: boolean;
+    editProfile: boolean;
+  };
 }
 
 interface AuthContextType {
@@ -16,6 +26,7 @@ interface AuthContextType {
   signIn: (email?: string, password?: string) => Promise<void>;
   signUp: (email?: string, password?: string) => Promise<any>;
   signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
   error: string | null;
 }
 
@@ -56,21 +67,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const fetchProfile = async (userId: string) => {
     try {
-      const { data, error } = await supabase.from('users').select('*').eq('id', userId).single();
+      // First try to fetch the user with their role joined
+      // Note: If the roles table doesn't exist yet, this will fail gracefully and we fallback
+      const { data, error } = await supabase.from('users').select('*, roles(name, permissions)').eq('id', userId).single();
+      
       if (error && error.code !== 'PGRST116') {
         // Silently ignore network "Failed to fetch" errors which are common in preview iframes or adblockers
         if (error.message === 'TypeError: Failed to fetch' || error.message.includes('Failed to fetch')) {
           console.warn('Network issue fetching profile (this is safe to ignore in preview).');
+        } else if (error.message.includes('roles')) {
+           // Roles table might not exist yet. Fallback to basic fetch
+           const { data: basicData, error: basicError } = await supabase.from('users').select('*').eq('id', userId).single();
+           if (basicData) {
+              const isAdmin = basicData.role === 'admin';
+              setProfile({
+                uid: basicData.id,
+                email: basicData.email,
+                displayName: basicData.displayName,
+                role: basicData.role,
+                permissions: {
+                  manageSettings: isAdmin,
+                  manageTeam: isAdmin,
+                  viewTestCases: true,
+                  viewDefects: true,
+                  editProfile: true
+                }
+              });
+           }
+           return;
         } else {
           console.error("Error fetching profile:", error);
         }
       }
+      
       if (data) {
+        // If we have a custom role mapped
+        let permissions = {
+          manageSettings: data.role === 'admin',
+          manageTeam: data.role === 'admin',
+          viewTestCases: true,
+          viewDefects: true,
+          editProfile: true
+        };
+
+        if (data.roles && data.roles.permissions) {
+           permissions = { ...permissions, ...data.roles.permissions };
+        }
+
         setProfile({
           uid: data.id,
           email: data.email,
           displayName: data.displayName,
-          role: data.role as 'admin' | 'user'
+          role: data.roles?.name || data.role,
+          roleId: data.roleId,
+          permissions
         });
       }
     } catch (err) {
@@ -119,8 +169,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshProfile = async () => {
+    if (user) {
+      await fetchProfile(user.id);
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signUp, signOut, error }}>
+    <AuthContext.Provider value={{ user, profile, loading, signIn, signUp, signOut, refreshProfile, error }}>
       {children}
     </AuthContext.Provider>
   );

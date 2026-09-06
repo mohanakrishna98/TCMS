@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useQA } from '../context/QAContext';
+import { useWorkspace } from '../context/WorkspaceContext';
 import { Plus, Edit2, Trash2, Folder, Rocket, XCircle } from 'lucide-react';
 import { Project, Release } from '../types';
 
 export default function Projects() {
   const { projects, releases, addProject, updateProject, deleteProject, addRelease, updateRelease, deleteRelease } = useQA();
+  const { activeTeam } = useWorkspace();
   
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -48,7 +50,7 @@ export default function Projects() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-semibold text-slate-800">Projects & Releases</h1>
@@ -145,7 +147,11 @@ export default function Projects() {
                 if (editingProject) {
                   await updateProject(editingProject.id, { name });
                 } else {
-                  await addProject({ name });
+                  if (!activeTeam) {
+                    alert("Please create or select a Team Workspace first.");
+                    return;
+                  }
+                  await addProject({ name, teamId: activeTeam.id });
                 }
                 setIsProjectModalOpen(false);
               }}

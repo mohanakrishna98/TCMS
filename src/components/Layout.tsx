@@ -4,11 +4,18 @@ import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, Chevro
 import { useQA } from '../context/QAContext';
 import { useAuth } from '../context/AuthContext';
 
+import { useSettings } from '../context/SettingsContext';
+import { useWorkspace } from '../context/WorkspaceContext';
+
 export default function Layout() {
   const { projects, releases } = useQA();
   const { releaseId } = useParams();
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
+  const { settings } = useSettings();
+  const { rlsError } = useWorkspace();
+  
+  const isProfileHidden = settings?.profileRestriction === 'hidden' && !profile?.permissions?.manageSettings;
   
   // State for expanded projects in sidebar
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() => {
@@ -26,11 +33,16 @@ export default function Layout() {
     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
   };
 
-  const navItems = releaseId ? [
-    { to: `/${releaseId}/planning`, icon: <LayoutDashboard size={18} />, label: 'Test Planning' },
-    { to: `/${releaseId}/cases`, icon: <FileSpreadsheet size={18} />, label: 'Test Cases' },
-    { to: `/${releaseId}/defects`, icon: <Bug size={18} />, label: 'Defects' },
-  ] : [];
+  const navItems = [];
+  if (releaseId) {
+    navItems.push({ to: `/${releaseId}/planning`, icon: <LayoutDashboard size={18} />, label: 'Test Planning' });
+    if (profile?.permissions?.viewTestCases !== false) {
+      navItems.push({ to: `/${releaseId}/cases`, icon: <FileSpreadsheet size={18} />, label: 'Test Cases' });
+    }
+    if (profile?.permissions?.viewDefects !== false) {
+      navItems.push({ to: `/${releaseId}/defects`, icon: <Bug size={18} />, label: 'Defects' });
+    }
+  }
 
   const currentRelease = releases.find(r => r.id === releaseId);
   const currentProject = projects.find(p => p.id === currentRelease?.projectId);
@@ -135,20 +147,41 @@ export default function Layout() {
         </nav>
         
         <div className="pt-4 border-t border-slate-800 mt-4">
-          <button className="flex items-center text-sm text-slate-400 hover:text-white transition-colors w-full px-4 py-3 rounded-md hover:bg-slate-800">
-            <Settings size={18} className="mr-3" />
-            Settings
-          </button>
+          {profile?.permissions?.manageSettings && (
+            <NavLink 
+              to="/settings"
+              className={({ isActive }) =>
+                `flex items-center text-sm transition-colors w-full px-4 py-3 rounded-md ${
+                  isActive ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                }`
+              }
+            >
+              <Settings size={18} className="mr-3" />
+              Settings
+            </NavLink>
+          )}
           <div className="flex items-center justify-between px-4 py-3 mt-2">
-            <div className="flex items-center flex-1 overflow-hidden">
-              <div className="w-8 h-8 bg-blue-600 rounded-full mr-3 flex-shrink-0 flex items-center justify-center text-white text-xs font-medium">
-                {getInitials(user?.displayName || user?.email)}
+            {isProfileHidden ? (
+              <div className="flex items-center flex-1 overflow-hidden">
+                <div className="w-8 h-8 bg-blue-600 rounded-full mr-3 flex-shrink-0 flex items-center justify-center text-white text-xs font-medium">
+                  {getInitials(user?.displayName || user?.email)}
+                </div>
+                <div className="text-sm text-slate-200 truncate">
+                  <div className="font-medium truncate">{user?.displayName || 'User'}</div>
+                  <div className="text-xs text-slate-500 truncate capitalize">{profile?.role || 'User'}</div>
+                </div>
               </div>
-              <div className="text-sm text-slate-200 truncate">
-                <div className="font-medium truncate">{user?.displayName || 'User'}</div>
-                <div className="text-xs text-slate-500 truncate">{profile?.role === 'admin' ? 'Administrator' : 'User'}</div>
-              </div>
-            </div>
+            ) : (
+              <NavLink to="/profile" className="flex items-center flex-1 overflow-hidden hover:opacity-80 transition-opacity">
+                <div className="w-8 h-8 bg-blue-600 rounded-full mr-3 flex-shrink-0 flex items-center justify-center text-white text-xs font-medium">
+                  {getInitials(user?.displayName || user?.email)}
+                </div>
+                <div className="text-sm text-slate-200 truncate">
+                  <div className="font-medium truncate">{user?.displayName || 'User'}</div>
+                  <div className="text-xs text-slate-500 truncate capitalize">{profile?.role || 'User'}</div>
+                </div>
+              </NavLink>
+            )}
             <button onClick={signOut} className="text-slate-500 hover:text-red-400 p-2 rounded-md transition-colors" title="Sign Out">
               <LogOut size={16} />
             </button>
@@ -158,6 +191,14 @@ export default function Layout() {
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col overflow-hidden">
+        {rlsError && (
+          <div className="bg-red-500 text-white px-6 py-3 font-medium flex items-center justify-between">
+            <div className="flex items-center">
+              <Bug className="w-5 h-5 mr-3" />
+              <span>Database Error: Infinite recursion detected. You must run the <code>supabase_rls_fix.sql</code> script in your Supabase SQL Editor.</span>
+            </div>
+          </div>
+        )}
         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 z-10">
           <div className="flex items-center">
             <h2 className="text-xl font-semibold text-slate-800">

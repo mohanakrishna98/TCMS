@@ -1,0 +1,246 @@
+import React, { useState } from 'react';
+import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
+import { Save, AlertCircle, Plus, Edit2, Trash2, X } from 'lucide-react';
+import { AppRole } from '../types';
+
+export default function Settings() {
+  const { profile, refreshProfile } = useAuth();
+  const { settings, updateSettings, roles, createRole, updateRole, deleteRole } = useSettings();
+  
+  const [testCasesHiddenColumns, setTestCasesHiddenColumns] = useState<string[]>(settings.testCasesHiddenColumns || []);
+  const [defectsHiddenColumns, setDefectsHiddenColumns] = useState<string[]>(settings.defectsHiddenColumns || []);
+  const [profileRestriction, setProfileRestriction] = useState<'none'|'readonly'|'hidden'>(settings.profileRestriction || 'none');
+  
+  const [saving, setSaving] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  // Role Management State
+  const [editingRole, setEditingRole] = useState<Partial<AppRole> | null>(null);
+
+  if (!profile?.permissions?.manageSettings) {
+    return <div className="p-8 text-center text-slate-500">You do not have permission to view this page.</div>;
+  }
+
+  const handleSaveGlobal = async () => {
+    setSaving(true);
+    setSuccess(false);
+    await updateSettings({
+      testCasesHiddenColumns,
+      defectsHiddenColumns,
+      profileRestriction
+    });
+    setSaving(false);
+    setSuccess(true);
+    setTimeout(() => setSuccess(false), 3000);
+  };
+
+  const handleSaveRole = async () => {
+    if (!editingRole?.name) return;
+    try {
+      if (editingRole.id) {
+        await updateRole(editingRole.id, editingRole);
+      } else {
+        await createRole(editingRole.name, editingRole.permissions || {
+          manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: true
+        });
+      }
+      setEditingRole(null);
+      await refreshProfile();
+    } catch (err) {
+      console.error(err);
+      alert("Failed to save role. Make sure the database schema is updated.");
+    }
+  };
+
+  const toggleColumn = (setter: React.Dispatch<React.SetStateAction<string[]>>, col: string) => {
+    setter(prev => prev.includes(col) ? prev.filter(c => c !== col) : [...prev, col]);
+  };
+
+  const availableTestColumns = ['ID', 'Test Case', 'Functionality', 'Steps', 'Expected Result', 'Actual Result', 'Assigned To', 'Status', 'Comments'];
+  const availableDefectColumns = ['ID', 'Title & Description', 'Severity', 'Status'];
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-8 pb-12">
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-800">Settings</h1>
+        <p className="text-sm text-slate-500 mt-1">Manage global application settings and access control.</p>
+      </div>
+
+      <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
+        <div className="p-6 border-b border-slate-200">
+          <h2 className="text-lg font-medium text-slate-800 mb-4">View Customization</h2>
+          
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-700 mb-2">Test Cases Hidden Columns</h3>
+              <div className="flex flex-wrap gap-2">
+                {availableTestColumns.map(col => (
+                  <label key={col} className="flex items-center space-x-2 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input 
+                      type="checkbox" 
+                      checked={testCasesHiddenColumns.includes(col)} 
+                      onChange={() => toggleColumn(setTestCasesHiddenColumns, col)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-slate-700">Hide {col}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold text-slate-700 mb-2">Defects Hidden Columns</h3>
+              <div className="flex flex-wrap gap-2">
+                {availableDefectColumns.map(col => (
+                  <label key={col} className="flex items-center space-x-2 bg-slate-50 px-3 py-1.5 rounded border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input 
+                      type="checkbox" 
+                      checked={defectsHiddenColumns.includes(col)} 
+                      onChange={() => toggleColumn(setDefectsHiddenColumns, col)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-slate-700">Hide {col}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-6 border-b border-slate-200">
+          <h2 className="text-lg font-medium text-slate-800 mb-4">Security & Access</h2>
+          
+          <div>
+            <h3 className="text-sm font-semibold text-slate-700 mb-2">Profile Restrictions</h3>
+            <select 
+              value={profileRestriction}
+              onChange={(e) => setProfileRestriction(e.target.value as any)}
+              className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-slate-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md bg-white"
+            >
+              <option value="none">Allow users to view and edit their profile</option>
+              <option value="readonly">Users can view but not edit their profile</option>
+              <option value="hidden">Hide profile page from users completely</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="bg-slate-50 p-4 flex items-center justify-end space-x-3">
+          {success && <span className="text-sm text-green-600 flex items-center"><CheckIcon className="w-4 h-4 mr-1" /> Saved successfully</span>}
+          <button
+            onClick={handleSaveGlobal}
+            disabled={saving}
+            className="flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+          >
+            <Save size={16} className="mr-2" />
+            {saving ? 'Saving...' : 'Save Settings'}
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
+        <div className="p-6 flex justify-between items-center border-b border-slate-200">
+            <h2 className="text-lg font-medium text-slate-800">Role Management</h2>
+            <button 
+              onClick={() => setEditingRole({ name: '', permissions: { manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: true } })}
+              className="flex items-center text-sm font-medium text-blue-600 hover:text-blue-700"
+            >
+              <Plus size={16} className="mr-1" /> Add Role
+            </button>
+        </div>
+        
+        <div className="p-6">
+          {roles.length === 0 ? (
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-md flex items-start">
+              <AlertCircle size={20} className="text-amber-600 mt-0.5 mr-3 flex-shrink-0" />
+              <div>
+                <h4 className="text-sm font-medium text-amber-800">Database Setup Required</h4>
+                <p className="text-sm text-amber-700 mt-1">
+                  To use custom roles and permissions, you must run the provided SQL updates in your Supabase SQL Editor. 
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {roles.map(role => (
+                  <div key={role.id} className="p-4 border border-slate-200 rounded-md flex justify-between items-start hover:border-blue-300 transition-colors bg-white">
+                    <div>
+                      <div className="font-semibold text-slate-800">{role.name}</div>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {Object.entries(role.permissions).map(([key, val]) => val && (
+                          <span key={key} className="px-2 py-1 bg-slate-100 text-slate-600 text-xs rounded-md border border-slate-200">
+                            {key}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex space-x-2">
+                      <button onClick={() => setEditingRole(role)} className="p-1.5 text-slate-400 hover:text-blue-600 transition-colors"><Edit2 size={16} /></button>
+                      <button onClick={() => deleteRole(role.id)} className="p-1.5 text-slate-400 hover:text-red-600 transition-colors"><Trash2 size={16} /></button>
+                    </div>
+                  </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {editingRole && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+              <h3 className="text-lg font-semibold text-slate-800">{editingRole.id ? 'Edit Role' : 'Create Role'}</h3>
+              <button onClick={() => setEditingRole(null)} className="text-slate-400 hover:text-slate-600">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Role Name</label>
+                <input 
+                  type="text" 
+                  value={editingRole.name} 
+                  onChange={e => setEditingRole({ ...editingRole, name: e.target.value })}
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="e.g. Viewer, Editor, Manager"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Permissions</label>
+                <div className="space-y-2">
+                  {['manageSettings', 'manageTeam', 'viewTestCases', 'viewDefects', 'editProfile'].map(perm => (
+                    <label key={perm} className="flex items-center space-x-2">
+                      <input 
+                        type="checkbox"
+                        checked={!!editingRole.permissions?.[perm]}
+                        onChange={e => setEditingRole({
+                          ...editingRole, 
+                          permissions: { ...editingRole.permissions, [perm]: e.target.checked }
+                        })}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="text-sm text-slate-700">{perm}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end space-x-3">
+              <button onClick={() => setEditingRole(null)} className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button onClick={handleSaveRole} disabled={!editingRole.name} className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md disabled:opacity-50">Save Role</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CheckIcon(props: any) {
+  return (
+    <svg {...props} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+    </svg>
+  );
+}

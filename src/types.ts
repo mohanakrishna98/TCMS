@@ -3,9 +3,28 @@ export type TestStatus = 'Untested' | 'Passed' | 'Failed' | 'Blocked';
 export type DefectStatus = 'Open' | 'In Progress' | 'Resolved' | 'Closed';
 export type DefectSeverity = 'Minor' | 'Major' | 'Critical';
 
+export interface Team {
+  id: string;
+  name: string;
+  createdAt?: string;
+}
+
+export interface TeamMember {
+  id: string;
+  teamId: string;
+  userId: string;
+  role: string;
+  createdAt?: string;
+  users?: {
+    email: string;
+    displayName: string;
+  };
+}
+
 export interface Project {
   id: string;
   name: string;
+  teamId?: string; // Optional for backward compatibility before migration
 }
 
 export interface Release {
@@ -21,10 +40,12 @@ export interface TestCase {
   displayId?: string;
   releaseId: string;
   suite: string;
+  functionality?: string;
   title: string;
   description: string;
   expectedResult: string;
   actualResult?: string;
+  assignedTo?: string;
   comments?: string;
   priority: Priority;
   status: TestStatus;
@@ -44,4 +65,27 @@ export interface Defect {
   createdAt: string;
   updatedAt: string;
   imageUrls?: string[];
+}
+
+export interface AppRole {
+  id: string;
+  name: string;
+  permissions: {
+    manageSettings: boolean;
+    manageTeam: boolean;
+    viewTestCases: boolean;
+    viewDefects: boolean;
+    editProfile: boolean;
+    [key: string]: any;
+  };
+}
+
+export interface AppSettings {
+  id?: string;
+  type: string;
+  data: {
+    testCasesHiddenColumns: string[];
+    defectsHiddenColumns: string[];
+    profileRestriction: 'none' | 'readonly' | 'hidden';
+  };
 }
