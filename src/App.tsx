@@ -12,6 +12,7 @@ import Team from './pages/Team';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
+import UpdatePassword from './pages/UpdatePassword';
 import ProtectedRoute from './components/ProtectedRoute';
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
             <BrowserRouter>
               <Routes>
                 <Route path="/login" element={<Login />} />
+                <Route path="/update-password" element={<UpdatePassword />} />
                 
                 <Route element={<ProtectedRoute />}>
                   <Route path="/" element={<Layout />}>

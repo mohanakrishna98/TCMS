@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { Save, AlertCircle, Plus, Edit2, Trash2, X } from 'lucide-react';
 import { AppRole } from '../types';
+import ConfirmModal from '../components/ConfirmModal';
+import { supabase } from '../lib/supabase';
 
 export default function Settings() {
   const { profile, refreshProfile } = useAuth();
@@ -14,6 +16,99 @@ export default function Settings() {
   
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  // User Management State
+  const [platformUsers, setPlatformUsers] = useState<any[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+
+  useEffect(() => {
+    if (profile?.permissions?.manageSettings) {
+      fetchPlatformUsers();
+    }
+  }, [profile]);
+
+  const fetchPlatformUsers = async () => {
+    setLoadingUsers(true);
+    const { data } = await supabase.from('users').select('*').order('displayName', { ascending: true });
+    if (data) {
+      setPlatformUsers(data);
+    }
+    setLoadingUsers(false);
+  };
+
+  const handleDeleteUser = (u: any) => {
+    if (u.id === profile?.uid) {
+      alert("You cannot delete your own account from this view.");
+      return;
+    }
+    setUserToDelete({ id: u.id, name: u.displayName || 'Unnamed User', email: u.email });
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!userToDelete) return;
+    setIsDeletingUser(true);
+    try {
+      try {
+        const res = await fetch('/api/delete-user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: userToDelete.id }),
+        });
+        if (res.ok) {
+          setPlatformUsers(prev => prev.filter(u => u.id !== userToDelete.id));
+          setUserToDelete(null);
+          return;
+        }
+      } catch (apiErr) {
+        console.warn('API delete-user unavailable, falling back to direct supabase delete:', apiErr);
+      }
+
+      const { error: dbError } = await supabase.from('users').delete().eq('id', userToDelete.id);
+      if (dbError) throw dbError;
+
+      setPlatformUsers(prev => prev.filter(u => u.id !== userToDelete.id));
+      setUserToDelete(null);
+    } catch (err: any) {
+      alert("Failed to delete user: " + err.message);
+    } finally {
+      setIsDeletingUser(false);
+    }
+  };
+
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+
+  const handleUpdateUserRole = async (userId: string, newRole: string) => {
+    setUpdatingUserId(userId);
+    try {
+      const matchedRole = roles.find(r => r.name.toLowerCase() === newRole.toLowerCase());
+      const roleId = matchedRole ? matchedRole.id : (newRole === 'admin' ? '00000000-0000-0000-0000-000000000001' : null);
+
+      try {
+        const res = await fetch('/api/update-user-role', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, role: newRole, roleId }),
+        });
+        if (res.ok) {
+          setPlatformUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole, roleId } : u));
+          return;
+        }
+      } catch (e) {
+        console.warn('Backend update-user-role API error, fallback to direct supabase:', e);
+      }
+
+      // fallback
+      const { error } = await supabase.from('users').update({ role: newRole, roleId }).eq('id', userId);
+      if (error) throw error;
+      setPlatformUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole, roleId } : u));
+    } catch (err: any) {
+      alert("Failed to update user role: " + err.message);
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
 
   // Role Management State
   const [editingRole, setEditingRole] = useState<Partial<AppRole> | null>(null);
@@ -58,7 +153,7 @@ export default function Settings() {
   };
 
   const availableTestColumns = ['ID', 'Test Case', 'Functionality', 'Steps', 'Expected Result', 'Actual Result', 'Assigned To', 'Status', 'Comments'];
-  const availableDefectColumns = ['ID', 'Title & Description', 'Severity', 'Status'];
+  const availableDefectColumns = ['ID', 'Title & Description', 'Severity', 'Priority', 'Assigned To', 'Status'];
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
@@ -137,6 +232,117 @@ export default function Settings() {
           </button>
         </div>
       </div>
+
+      <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
+        <div className="p-6 border-b border-slate-200">
+          <h2 className="text-lg font-medium text-slate-800">Platform Users</h2>
+          <p className="text-sm text-slate-500 mt-1">Manage global access for all users on the platform.</p>
+        </div>
+        
+        <div className="p-0">
+          {loadingUsers ? (
+            <div className="p-6 text-center text-slate-500">Loading users...</div>
+          ) : platformUsers.length === 0 ? (
+            <div className="p-6 text-center text-slate-500">No users found.</div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {platformUsers.map(u => (
+                <div key={u.id} className="p-4 flex items-center justify-between hover:bg-slate-50">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold mr-4">
+                      {u.displayName ? u.displayName.substring(0, 2).toUpperCase() : 'U'}
+                    </div>
+                    <div>
+                      <h4 className="font-medium text-slate-800">{u.displayName || 'Unknown User'}</h4>
+                      <p className="text-sm text-slate-500">{u.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    {updatingUserId === u.id ? (
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-slate-500 bg-slate-50 border border-slate-200">
+                        <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                        <span>Saving...</span>
+                      </div>
+                    ) : (
+                      <select
+                        value={u.role || 'user'}
+                        disabled={u.id === profile?.uid}
+                        onChange={(e) => handleUpdateUserRole(u.id, e.target.value)}
+                        className="text-xs font-medium rounded-md px-2.5 py-1 border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer hover:border-slate-400 disabled:opacity-60 disabled:cursor-not-allowed"
+                        title={u.id === profile?.uid ? "You cannot modify your own global role" : "Update user platform role"}
+                      >
+                        <option value="user">User</option>
+                        <option value="admin">Admin</option>
+                        <option value="manager">Manager</option>
+                        {roles.filter(r => !['user', 'admin', 'manager'].includes(r.name.toLowerCase())).map(r => (
+                          <option key={r.id} value={r.name}>{r.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      onClick={() => handleDeleteUser(u)}
+                      className="text-red-500 hover:text-red-700 p-2 rounded-md hover:bg-red-50 transition-colors"
+                      title="Permanently Delete User"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Delete User Confirmation Modal */}
+      {userToDelete && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-6">
+              <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+                <Trash2 size={24} />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 text-center mb-1">Delete User Account</h3>
+              <p className="text-sm text-slate-500 text-center mb-4">
+                Are you sure you want to permanently delete <strong className="text-slate-800">{userToDelete.name}</strong> ({userToDelete.email})?
+              </p>
+              <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700 space-y-1">
+                <div className="font-semibold flex items-center gap-1">
+                  <AlertCircle size={14} />
+                  <span>This action cannot be undone</span>
+                </div>
+                <div>• User will be removed from all workspaces</div>
+                <div>• User profile and authentication access will be permanently revoked</div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end space-x-3">
+              <button
+                type="button"
+                disabled={isDeletingUser}
+                onClick={() => setUserToDelete(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200 rounded-md transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingUser}
+                onClick={confirmDeleteUser}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-md transition-colors flex items-center gap-2 shadow-sm"
+              >
+                {isDeletingUser ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <span>Delete User Permanently</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
         <div className="p-6 flex justify-between items-center border-b border-slate-200">

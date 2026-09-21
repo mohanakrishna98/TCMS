@@ -1,0 +1,416 @@
+import express from 'express';
+import path from 'path';
+import { createServer as createViteServer } from 'vite';
+import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+async function startServer() {
+  const app = express();
+  const PORT = 3000;
+
+  app.use(express.json());
+
+  // API Route: Send automated email invite to a workspace
+  app.post('/api/invite-member', async (req, res) => {
+    try {
+      const { teamId, email, role, origin } = req.body;
+      if (!teamId || !email) {
+        return res.status(400).json({ error: 'Workspace ID and user email are required.' });
+      }
+
+      const trimmedEmail = email.trim().toLowerCase();
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://ppwfcuicpicebnzozhva.supabase.co';
+
+      if (!serviceRoleKey) {
+        return res.status(400).json({
+          error: 'SUPABASE_SERVICE_ROLE_KEY is required to send automated email invitations. Please add your Supabase Service Role Key to the project environment settings in AI Studio.',
+          code: 'MISSING_SERVICE_ROLE_KEY',
+        });
+      }
+
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      });
+
+      // 1. Check if user already exists in public.users or auth.users
+      const { data: existingPublicUser } = await supabaseAdmin
+        .from('users')
+        .select('id, email, displayName')
+        .ilike('email', trimmedEmail)
+        .maybeSingle();
+
+      let targetUserId = existingPublicUser?.id;
+
+      if (!targetUserId) {
+        // Check in auth.users
+        const { data: listUsersData, error: listError } = await supabaseAdmin.auth.admin.listUsers();
+        if (!listError && listUsersData?.users) {
+          const matched = (listUsersData.users as any[]).find((u: any) => u.email?.toLowerCase() === trimmedEmail);
+          if (matched) {
+            targetUserId = matched.id;
+            // Sync to public.users
+            await supabaseAdmin.from('users').upsert({
+              id: matched.id,
+              email: trimmedEmail,
+              displayName: (matched.user_metadata?.displayName as string) || trimmedEmail.split('@')[0],
+              role: 'user',
+            });
+          }
+        }
+      }
+
+      let emailSent = false;
+
+      // Ensure public base URL (ensuring we never send private ais-dev- container URLs to invitees)
+      const rawOrigin = origin || process.env.APP_URL || 'https://ais-pre-dfvlwlcfardl6sdplpt2xm-462295093412.us-east1.run.app';
+      const appBaseUrl = rawOrigin.replace('ais-dev-', 'ais-pre-');
+      const redirectUrl = `${appBaseUrl}/update-password`;
+
+      // 2. If user does not exist in Auth, invite them via Supabase Auth Admin API
+      if (!targetUserId) {
+        const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
+          trimmedEmail,
+          {
+            redirectTo: redirectUrl,
+            data: {
+              invitedToTeamId: teamId,
+              displayName: trimmedEmail.split('@')[0],
+            },
+          }
+        );
+
+        if (inviteError) {
+          console.error('Error in inviteUserByEmail:', inviteError);
+          return res.status(400).json({ error: inviteError.message });
+        }
+
+        if (inviteData?.user) {
+          targetUserId = inviteData.user.id;
+          emailSent = true;
+          // Ensure they are recorded in public.users
+          await supabaseAdmin.from('users').upsert({
+            id: targetUserId,
+            email: trimmedEmail,
+            displayName: trimmedEmail.split('@')[0],
+            role: 'user',
+          });
+        }
+      }
+
+      // Generate a direct one-time setup link that can be shared if email is delayed
+      let directLink: string | null = null;
+      try {
+        const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
+          type: 'recovery',
+          email: trimmedEmail,
+          options: {
+            redirectTo: redirectUrl,
+          },
+        });
+        if (linkData?.properties?.action_link) {
+          directLink = linkData.properties.action_link;
+        }
+      } catch (linkErr) {
+        console.warn('Could not generate direct activation link:', linkErr);
+      }
+
+      if (!targetUserId) {
+        return res.status(500).json({ error: 'Could not create or locate the user account.' });
+      }
+
+      // 3. Check if they are already in this workspace
+      const { data: existingMember } = await supabaseAdmin
+        .from('team_members')
+        .select('*')
+        .eq('teamId', teamId)
+        .eq('userId', targetUserId)
+        .maybeSingle();
+
+      if (existingMember) {
+        // User is already a member - re-send password setup / activation email
+        try {
+          await supabaseAdmin.auth.resetPasswordForEmail(trimmedEmail, { redirectTo: redirectUrl });
+          emailSent = true;
+        } catch (e: any) {
+          console.warn('resetPasswordForEmail notice:', e.message);
+        }
+
+        return res.json({
+          success: true,
+          emailSent,
+          directLink,
+          alreadyMember: true,
+          message: emailSent
+            ? `Invitation email successfully re-sent to ${trimmedEmail}!`
+            : `User is already in this workspace. Direct activation link is available.`,
+        });
+      }
+
+      // 4. Assign user to team_members
+      const { error: memberError } = await supabaseAdmin
+        .from('team_members')
+        .insert({
+          teamId,
+          userId: targetUserId,
+          role: role || 'member',
+        });
+
+      if (memberError) {
+        console.error('Error inserting team_member:', memberError);
+        return res.status(500).json({ error: memberError.message });
+      }
+
+      if (!emailSent) {
+        try {
+          await supabaseAdmin.auth.resetPasswordForEmail(trimmedEmail, { redirectTo: redirectUrl });
+          emailSent = true;
+        } catch (e: any) {
+          console.warn('resetPasswordForEmail notice:', e.message);
+        }
+      }
+
+      return res.json({
+        success: true,
+        emailSent,
+        directLink,
+        message: emailSent
+          ? `Invitation email sent to ${trimmedEmail}! They will receive an email with a link to join this workspace.`
+          : `Member ${trimmedEmail} has been added to this workspace!`,
+      });
+    } catch (err: any) {
+      console.error('Invite handler error:', err);
+      return res.status(500).json({ error: err.message || 'Server error processing workspace invitation.' });
+    }
+  });
+
+  // API Route: Generate or resend activation link for a specific member
+  app.post('/api/get-member-link', async (req, res) => {
+    try {
+      const { email, origin } = req.body;
+      if (!email) return res.status(400).json({ error: 'Email required' });
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://ppwfcuicpicebnzozhva.supabase.co';
+      if (!serviceRoleKey) return res.status(400).json({ error: 'Missing service role key' });
+
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const rawOrigin = origin || process.env.APP_URL || 'https://ais-pre-dfvlwlcfardl6sdplpt2xm-462295093412.us-east1.run.app';
+      const appBaseUrl = rawOrigin.replace('ais-dev-', 'ais-pre-');
+      const redirectUrl = `${appBaseUrl}/update-password`;
+
+      const trimmedEmail = email.trim().toLowerCase();
+      let linkData: any = null;
+      let generateErr: any = null;
+
+      // Try recovery link first
+      const recRes = await supabaseAdmin.auth.admin.generateLink({
+        type: 'recovery',
+        email: trimmedEmail,
+        options: { redirectTo: redirectUrl },
+      });
+
+      if (recRes.data?.properties?.action_link) {
+        linkData = recRes.data;
+      } else {
+        // If recovery failed (e.g. user invited but unconfirmed), try invite link
+        const invRes = await supabaseAdmin.auth.admin.generateLink({
+          type: 'invite',
+          email: trimmedEmail,
+          options: { redirectTo: redirectUrl },
+        });
+        if (invRes.data?.properties?.action_link) {
+          linkData = invRes.data;
+        } else {
+          generateErr = recRes.error || invRes.error;
+        }
+      }
+
+      if (!linkData && generateErr) {
+        return res.status(400).json({ error: generateErr.message });
+      }
+
+      let emailSent = false;
+      try {
+        await supabaseAdmin.auth.resetPasswordForEmail(trimmedEmail, { redirectTo: redirectUrl });
+        emailSent = true;
+      } catch (e: any) {
+        console.warn('resetPasswordForEmail notice:', e.message);
+      }
+
+      return res.json({
+        success: true,
+        emailSent,
+        directLink: linkData?.properties?.action_link,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API Route: Update workspace team member role
+  app.post('/api/update-member-role', async (req, res) => {
+    try {
+      const { teamId, userId, newRole } = req.body;
+      if (!teamId || !userId || !newRole) {
+        return res.status(400).json({ error: 'teamId, userId, and newRole are required' });
+      }
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://ppwfcuicpicebnzozhva.supabase.co';
+      if (!serviceRoleKey) return res.status(400).json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY' });
+
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const { data, error } = await supabaseAdmin
+        .from('team_members')
+        .update({ role: newRole })
+        .match({ teamId, userId })
+        .select('*, users:userId(email, displayName)');
+
+      if (error) {
+        console.error('Error in /api/update-member-role:', error);
+        return res.status(500).json({ error: error.message });
+      }
+
+      return res.json({ success: true, member: data });
+    } catch (err: any) {
+      console.error('update-member-role exception:', err);
+      return res.status(500).json({ error: err.message || 'Failed to update member role' });
+    }
+  });
+
+  // API Route: Remove member from workspace
+  app.post('/api/remove-member', async (req, res) => {
+    try {
+      const { teamId, userId } = req.body;
+      if (!teamId || !userId) {
+        return res.status(400).json({ error: 'teamId and userId are required' });
+      }
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://ppwfcuicpicebnzozhva.supabase.co';
+      if (!serviceRoleKey) return res.status(400).json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY' });
+
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const { error } = await supabaseAdmin
+        .from('team_members')
+        .delete()
+        .match({ teamId, userId });
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Failed to remove member' });
+    }
+  });
+
+  // API Route: Update platform user role
+  app.post('/api/update-user-role', async (req, res) => {
+    try {
+      const { userId, role, roleId } = req.body;
+      if (!userId || !role) {
+        return res.status(400).json({ error: 'userId and role are required' });
+      }
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://ppwfcuicpicebnzozhva.supabase.co';
+      if (!serviceRoleKey) return res.status(400).json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY' });
+
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const updateData: any = { role };
+      if (roleId !== undefined) {
+        updateData.roleId = roleId;
+      }
+
+      const { error } = await supabaseAdmin
+        .from('users')
+        .update(updateData)
+        .eq('id', userId);
+
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Failed to update user role' });
+    }
+  });
+
+  // API Route: Completely delete a user from the platform (Auth + Database)
+  app.post('/api/delete-user', async (req, res) => {
+    try {
+      const { userId } = req.body;
+      if (!userId) {
+        return res.status(400).json({ error: 'userId is required' });
+      }
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://ppwfcuicpicebnzozhva.supabase.co';
+      if (!serviceRoleKey) return res.status(400).json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY' });
+
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      // 1. Remove from all workspace memberships
+      await supabaseAdmin.from('team_members').delete().eq('userId', userId);
+
+      // 2. Remove profile from public.users table
+      const { error: dbError } = await supabaseAdmin.from('users').delete().eq('id', userId);
+      if (dbError) {
+        console.warn('public.users delete notice:', dbError.message);
+      }
+
+      // 3. Remove user from Supabase Auth
+      const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+      if (authError && !authError.message.toLowerCase().includes('not found')) {
+        return res.status(500).json({ error: authError.message });
+      }
+
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Failed to delete user' });
+    }
+  });
+
+  // Vite middleware for development
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+startServer();

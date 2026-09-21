@@ -113,8 +113,25 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteProject = async (id: string) => {
-    await supabase.from('projects').delete().eq('id', id);
-    setProjects(prev => prev.filter(p => p.id !== id));
+    try {
+      // Call the backend RPC to handle the secure cascading deletion
+      const { error: rpcError } = await supabase.rpc('delete_project_force', { project_id_to_delete: id });
+      
+      if (rpcError) {
+        console.error("Project deletion failed at database level:", rpcError);
+        if (rpcError.message.includes('Could not find') || rpcError.code === 'PGRST202') {
+          throw new Error("System Error: The backend database function 'delete_project_force' is missing. Please contact your administrator to run the required SQL setup scripts.");
+        }
+        throw new Error(rpcError.message || "Failed to delete project due to database permissions.");
+      }
+      
+      // Update local state ONLY if the database deletion succeeded
+      setProjects(prev => prev.filter(p => p.id !== id));
+      setReleases(prev => prev.filter(r => r.projectId !== id));
+    } catch (err: any) {
+      console.error("Delete project exception:", err);
+      throw err;
+    }
   };
 
   const addRelease = async (release: Omit<Release, 'id'>) => {
@@ -128,8 +145,24 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteRelease = async (id: string) => {
-    await supabase.from('releases').delete().eq('id', id);
-    setReleases(prev => prev.filter(r => r.id !== id));
+    try {
+      // Call the backend RPC to handle the secure cascading deletion
+      const { error: rpcError } = await supabase.rpc('delete_release_force', { release_id_to_delete: id });
+      
+      if (rpcError) {
+        console.error("Release deletion failed at database level:", rpcError);
+        if (rpcError.message.includes('Could not find') || rpcError.code === 'PGRST202') {
+          throw new Error("System Error: The backend database function 'delete_release_force' is missing. Please contact your administrator to run the required SQL setup scripts.");
+        }
+        throw new Error(rpcError.message || "Failed to delete release due to database permissions.");
+      }
+      
+      // Update local state ONLY if the database deletion succeeded
+      setReleases(prev => prev.filter(r => r.id !== id));
+    } catch (err: any) {
+      console.error("Delete release exception:", err);
+      throw err;
+    }
   };
 
   const addTestCase = async (tc: Omit<TestCase, 'id' | 'updatedAt'>) => {
@@ -232,12 +265,20 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       displayId = `DEF-${String(maxId + 1).padStart(3, '0')}`;
     }
     const now = new Date().toISOString();
-    const { data } = await supabase.from('defects').insert({ ...defect, displayId, createdAt: now, updatedAt: now }).select().single();
+    const { data, error } = await supabase.from('defects').insert({ ...defect, displayId, createdAt: now, updatedAt: now }).select().single();
+    if (error) {
+      console.error('Error adding defect:', error);
+      alert('Failed to save defect: ' + error.message);
+    }
     if (data) setDefects(prev => [...prev, data]);
   };
 
   const updateDefect = async (id: string, updates: Partial<Defect>) => {
-    const { data } = await supabase.from('defects').update({ ...updates, updatedAt: new Date().toISOString() }).eq('id', id).select().single();
+    const { data, error } = await supabase.from('defects').update({ ...updates, updatedAt: new Date().toISOString() }).eq('id', id).select().single();
+    if (error) {
+      console.error('Error updating defect:', error);
+      alert('Failed to update defect: ' + error.message);
+    }
     if (data) setDefects(prev => prev.map(d => d.id === id ? data : d));
   };
 

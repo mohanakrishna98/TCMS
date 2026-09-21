@@ -15,7 +15,7 @@ export default function ImageUpload({ imageUrls = [], onChange, folder = 'attach
   const [progress, setProgress] = useState(0);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+    const files = Array.from(e.target.files || []) as File[];
     if (!files.length) return;
 
     if (imageUrls.length + files.length > maxImages) {
@@ -33,14 +33,14 @@ export default function ImageUpload({ imageUrls = [], onChange, folder = 'attach
         useWebWorker: false,
       };
 
-      let filesToUpload = files;
+      let filesToUpload: File[] = files;
       try {
-        filesToUpload = await Promise.all(
-          files.map(file => Promise.race([
+        filesToUpload = (await Promise.all(
+          files.map((file: File) => Promise.race([
             imageCompression(file, compressionOptions) as Promise<File>,
             new Promise<File>((_, reject) => setTimeout(() => reject(new Error('Compression timeout')), 5000))
           ]))
-        );
+        )) as File[];
       } catch (err) {
         console.error('Image compression failed', err);
         filesToUpload = files;

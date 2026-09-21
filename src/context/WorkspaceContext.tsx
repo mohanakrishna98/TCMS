@@ -11,10 +11,13 @@ interface WorkspaceContextType {
   rlsError: boolean;
   createTeam: (name: string) => Promise<Team>;
   deleteTeam: (id: string) => Promise<void>;
-  updateTeam: (id: string, name: string) => Promise<void>;
+  updateTeam: (id: string, updates: Partial<Team>) => Promise<void>;
   teamMembers: TeamMember[];
   fetchTeamMembers: (teamId: string) => Promise<void>;
-  addTeamMember: (teamId: string, email: string, role: string) => Promise<void>;
+  addTeamMember: (teamId: string, email: string, role: string) => Promise<{ success: boolean; message: string; emailSent?: boolean; directLink?: string }>;
+  updateTeamMemberRole: (teamId: string, userId: string, newRole: string) => Promise<void>;
+  transferWorkspaceOwnership: (teamId: string, newOwnerUserId: string, currentUserId?: string) => Promise<void>;
+  getMemberActivationLink: (email: string) => Promise<{ success: boolean; directLink?: string; emailSent?: boolean }>;
   removeTeamMember: (teamId: string, userId: string) => Promise<void>;
 }
 
@@ -58,7 +61,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
     } catch (err) {
-      console.error(err);
+      console.error("Fetch teams exception:", err);
     }
     setLoading(false);
   };
@@ -111,21 +114,40 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return newTeam;
   };
 
-  const deleteTeam = async (id: string) => {
-    const { error } = await supabase.from('teams').delete().eq('id', id);
-    if (error) throw error;
-    setTeams(prev => prev.filter(t => t.id !== id));
-    if (activeTeam?.id === id) {
-      setActiveTeam(teams.filter(t => t.id !== id)[0] || null);
+    const deleteTeam = async (id: string) => {
+    try {
+      // 1. Call the backend RPC to handle the secure cascading deletion
+      const { error: rpcError } = await supabase.rpc('delete_workspace_force', { workspace_id: id });
+      
+      if (rpcError) {
+        console.error("Workspace deletion failed at database level:", rpcError);
+        if (rpcError.message.includes('Could not find') || rpcError.code === 'PGRST202') {
+          throw new Error("System Error: The backend database function 'delete_workspace_force' is missing. Please contact your administrator to run the required SQL setup scripts.");
+        }
+        throw new Error(rpcError.message || "Failed to delete workspace due to database permissions.");
+      }
+      
+      // Update local state ONLY if the database deletion succeeded
+      setTeams(prev => {
+        const next = prev.filter(t => t.id !== id);
+        if (activeTeam?.id === id) {
+          setTimeout(() => setActiveTeam(next.length > 0 ? next[0] : null), 0);
+        }
+        return next;
+      });
+      
+    } catch (err: any) {
+      console.error("Delete team exception:", err);
+      throw err; // bubble up so UI catches it and shows the alert
     }
   };
 
-  const updateTeam = async (id: string, name: string) => {
-    const { error } = await supabase.from('teams').update({ name }).eq('id', id);
+  const updateTeam = async (id: string, updates: Partial<Team>) => {
+    const { error } = await supabase.from('teams').update(updates).eq('id', id);
     if (error) throw error;
-    setTeams(prev => prev.map(t => t.id === id ? { ...t, name } : t));
+    setTeams(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
     if (activeTeam?.id === id) {
-      setActiveTeam({ ...activeTeam, name });
+      setActiveTeam({ ...activeTeam, ...updates });
     }
   };
 
@@ -139,32 +161,141 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (data) setTeamMembers(data);
   };
 
-  const addTeamMember = async (teamId: string, email: string, role: string) => {
-    // In a real system, you'd send an invite. For this MVP, we try to find the user by email in a public view or we just do a function.
-    // Wait, we can't query auth.users by email directly from the client.
-    // Instead, we will query the 'users' table which is our public profile table.
-    const { data: userData, error: userError } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .single();
-      
-    if (userError || !userData) {
-       throw new Error("User with this email not found in the system. They must sign up first.");
+  const addTeamMember = async (teamId: string, email: string, role: string): Promise<{ success: boolean; message: string; emailSent?: boolean; directLink?: string }> => {
+    const trimmedEmail = email.trim().toLowerCase();
+    
+    try {
+      // First check if user exists in public.users
+      const { data: userData } = await supabase
+        .from('users')
+        .select('id')
+        .eq('email', trimmedEmail)
+        .maybeSingle();
+
+      let targetUserId = userData?.id;
+
+      if (!targetUserId) {
+        // Create user record in public.users if not present
+        const newUserId = crypto.randomUUID();
+        const { error: insertUserErr } = await supabase.from('users').upsert({
+          id: newUserId,
+          email: trimmedEmail,
+          displayName: trimmedEmail.split('@')[0],
+          role: 'user',
+        });
+        if (insertUserErr) {
+          console.warn('Could not auto-create user in public.users:', insertUserErr);
+        } else {
+          targetUserId = newUserId;
+        }
+      }
+
+      if (targetUserId) {
+        const { error: memberError } = await supabase.from('team_members').insert({
+          teamId,
+          userId: targetUserId,
+          role,
+        });
+        if (memberError && !memberError.message?.includes('duplicate key')) {
+          throw memberError;
+        }
+        await fetchTeamMembers(teamId);
+        return {
+          success: true,
+          emailSent: false,
+          message: `User ${trimmedEmail} was added to the workspace.`,
+        };
+      }
+
+      throw new Error(`Could not find or create user profile for ${trimmedEmail}`);
+    } catch (err: any) {
+      console.error('addTeamMember error:', err);
+      throw err;
     }
-    
-    const { error } = await supabase.from('team_members').insert({
-      teamId,
-      userId: userData.id,
-      role
+  };
+
+  const getMemberActivationLink = async (email: string): Promise<{ success: boolean; directLink?: string; emailSent?: boolean }> => {
+    const trimmed = email.trim().toLowerCase();
+    const publicOrigin = window.location.origin.replace('ais-dev-', 'ais-pre-');
+    try {
+      const response = await fetch('/api/get-member-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: trimmed, origin: publicOrigin }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        return data;
+      }
+    } catch (e) {
+      // Backend unavailable, fallback to client-side supabase reset
+    }
+
+    const redirectUrl = `${publicOrigin}/update-password`;
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+      redirectTo: redirectUrl,
     });
-    
+    if (error) {
+      throw error;
+    }
+    return {
+      success: true,
+      emailSent: true,
+      directLink: `${redirectUrl}?email=${encodeURIComponent(trimmed)}`,
+    };
+  };
+
+  const updateTeamMemberRole = async (teamId: string, userId: string, newRole: string) => {
+    try {
+      const response = await fetch('/api/update-member-role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId, userId, newRole }),
+      });
+
+      if (response.ok) {
+        setTeamMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
+        return;
+      }
+    } catch (apiErr) {
+      console.warn('Backend update-member-role API failed, trying direct Supabase client:', apiErr);
+    }
+
+    // Direct Supabase fallback
+    const { error } = await supabase
+      .from('team_members')
+      .update({ role: newRole })
+      .match({ teamId, userId });
+
     if (error) throw error;
-    
-    await fetchTeamMembers(teamId);
+    setTeamMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
+  };
+
+  const transferWorkspaceOwnership = async (teamId: string, newOwnerUserId: string, currentUserId?: string) => {
+    // 1. Promote target user to owner
+    await updateTeamMemberRole(teamId, newOwnerUserId, 'owner');
+
+    // 2. If the existing owner is transferring sole ownership, adjust their role to member
+    if (currentUserId && currentUserId !== newOwnerUserId) {
+      await updateTeamMemberRole(teamId, currentUserId, 'member');
+    }
   };
 
   const removeTeamMember = async (teamId: string, userId: string) => {
+    try {
+      const res = await fetch('/api/remove-member', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId, userId }),
+      });
+      if (res.ok) {
+        setTeamMembers(prev => prev.filter(m => m.userId !== userId));
+        return;
+      }
+    } catch (e) {
+      console.warn('Backend remove-member failed, fallback to client delete:', e);
+    }
+
     const { error } = await supabase
       .from('team_members')
       .delete()
@@ -178,7 +309,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <WorkspaceContext.Provider value={{
       teams, activeTeam, setActiveTeam, loading, rlsError,
       createTeam, deleteTeam, updateTeam,
-      teamMembers, fetchTeamMembers, addTeamMember, removeTeamMember
+      teamMembers, fetchTeamMembers, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, removeTeamMember
     }}>
       {children}
     </WorkspaceContext.Provider>

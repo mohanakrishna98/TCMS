@@ -1,3 +1,0 @@
-ALTER TABLE "testCases"
-ADD COLUMN IF NOT EXISTS "functionality" TEXT,
-ADD COLUMN IF NOT EXISTS "assignedTo" TEXT;

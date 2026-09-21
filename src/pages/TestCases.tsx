@@ -1,11 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { useAuth } from '../context/AuthContext';
+import { useWorkspace } from '../context/WorkspaceContext';
+import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
 import { useSettings } from '../context/SettingsContext';
 import { TestCase, Priority, TestStatus } from '../types';
-import { Plus, Search, CheckCircle2, XCircle, AlertCircle, Edit2, Play, Trash2, Upload, Download, Image as ImageIcon } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { Plus, Search, CheckCircle2, XCircle, AlertCircle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon } from 'lucide-react';
+
 import ImageUpload from '../components/ImageUpload';
 import ResizableHeader from '../components/ResizableHeader';
 import { supabase } from '../lib/supabase';
@@ -15,6 +18,7 @@ export default function TestCases() {
   const { testCases, addTestCase, updateTestCase, deleteTestCase } = useQA();
   const { settings } = useSettings();
   const { profile } = useAuth();
+  const { teamMembers: workspaceMembers } = useWorkspace();
   
   if (profile?.permissions?.viewTestCases === false) {
     return (
@@ -30,6 +34,9 @@ export default function TestCases() {
 
   const hiddenColumns = settings?.testCasesHiddenColumns || [];
   const [search, setSearch] = useState('');
+  const [filterFunctionality, setFilterFunctionality] = useState('');
+  const [filterAssignedTo, setFilterAssignedTo] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCase, setEditingCase] = useState<TestCase | null>(null);
   const [stepsText, setStepsText] = useState('');
@@ -45,6 +52,57 @@ export default function TestCases() {
     };
     fetchUsers();
   }, []);
+
+  // Merge registered users and workspace members to provide complete assignee list
+  const availableAssignees = useMemo(() => {
+    const map = new Map<string, any>();
+    teamMembers.forEach(m => {
+      const key = (m.displayName || m.email || m.id || '').toLowerCase();
+      if (key) map.set(key, m);
+    });
+    if (workspaceMembers && Array.isArray(workspaceMembers)) {
+      workspaceMembers.forEach((wm: any) => {
+        const u = wm.users || wm;
+        const key = (u.displayName || u.email || u.id || '').toLowerCase();
+        if (key && !map.has(key)) {
+          map.set(key, {
+            id: u.id || wm.userId,
+            displayName: u.displayName,
+            email: u.email
+          });
+        }
+      });
+    }
+    return Array.from(map.values()).sort((a, b) => 
+      (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '')
+    );
+  }, [teamMembers, workspaceMembers]);
+
+  const getSelectedAssigneeValue = (assignedTo?: string | null) => {
+    if (!assignedTo) return '';
+    const match = availableAssignees.find((m: any) => 
+      m.id === assignedTo || 
+      m.displayName?.toLowerCase() === assignedTo.toLowerCase() || 
+      m.email?.toLowerCase() === assignedTo.toLowerCase()
+    );
+    if (match) {
+      return match.displayName || match.email;
+    }
+    return assignedTo;
+  };
+
+  const getSelectedAssigneeLabel = (assignedTo?: string | null) => {
+    if (!assignedTo) return 'Unassigned';
+    const match = availableAssignees.find((m: any) => 
+      m.id === assignedTo || 
+      m.displayName?.toLowerCase() === assignedTo.toLowerCase() || 
+      m.email?.toLowerCase() === assignedTo.toLowerCase()
+    );
+    if (match) {
+      return match.displayName || match.email;
+    }
+    return assignedTo;
+  };
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
     const saved = localStorage.getItem('tcColumnWidths');
@@ -75,13 +133,23 @@ export default function TestCases() {
 
   const filteredCases = activeCases.filter(tc => {
     const assignedTo = tc.assignedTo || '';
-    return (
-      tc.title.toLowerCase().includes(search.toLowerCase()) || 
-      (tc.displayId || tc.id).toLowerCase().includes(search.toLowerCase()) ||
-      tc.suite.toLowerCase().includes(search.toLowerCase()) ||
-      assignedTo.toLowerCase().includes(search.toLowerCase())
-    );
+    const matchSearch = tc.title.toLowerCase().includes(search.toLowerCase()) || 
+                        (tc.displayId || tc.id).toLowerCase().includes(search.toLowerCase()) ||
+                        tc.suite.toLowerCase().includes(search.toLowerCase()) ||
+                        assignedTo.toLowerCase().includes(search.toLowerCase());
+                        
+    const matchFunc = filterFunctionality ? tc.functionality === filterFunctionality : true;
+    const matchAssign = filterAssignedTo ? tc.assignedTo === filterAssignedTo : true;
+    const matchStatus = filterStatus ? tc.status === filterStatus : true;
+    
+    return matchSearch && matchFunc && matchAssign && matchStatus;
   });
+  
+  // Extract unique values for dropdowns
+  const uniqueFunctionalities = Array.from(new Set(activeCases.map(tc => tc.functionality).filter(Boolean)));
+  const uniqueAssignees = Array.from(new Set(activeCases.map(tc => tc.assignedTo).filter(Boolean)));
+  const uniqueStatuses = Array.from(new Set(activeCases.map(tc => tc.status).filter(Boolean)));
+
 
   const sortedCases = [...filteredCases].sort((a, b) => {
     const idA = a.displayId || a.id;
@@ -95,6 +163,121 @@ export default function TestCases() {
     }
     return sortOrder === 'asc' ? idA.localeCompare(idB) : idB.localeCompare(idA);
   });
+  const handleExportCSV = () => {
+    const csvData = sortedCases.map(tc => ({
+      'Display ID': tc.displayId || tc.id,
+      Suite: tc.suite,
+      Functionality: tc.functionality || '',
+      Title: tc.title,
+      Description: tc.description,
+      'Expected Result': tc.expectedResult,
+      'Actual Result': tc.actualResult || '',
+      Status: tc.status,
+      Priority: tc.priority,
+      'Assigned To': teamMembers.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
+      Comments: tc.comments || ''
+    }));
+    
+    const csv = Papa.unparse(csvData);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `testcases_${releaseId || 'export'}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleExportExcel = () => {
+    const excelData = sortedCases.map(tc => ({
+      'Display ID': tc.displayId || tc.id,
+      Suite: tc.suite,
+      Functionality: tc.functionality || '',
+      Title: tc.title,
+      Description: tc.description,
+      'Expected Result': tc.expectedResult,
+      'Actual Result': tc.actualResult || '',
+      Status: tc.status,
+      Priority: tc.priority,
+      'Assigned To': teamMembers.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
+      Comments: tc.comments || ''
+    }));
+    
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'TestCases');
+    XLSX.writeFile(workbook, `testcases_${releaseId || 'export'}.xlsx`);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !releaseId) return;
+    
+    const processData = async (data: any[]) => {
+      try {
+        for (const row of data) {
+          if (!row.Title || !row.Suite) continue; 
+          
+          let assigneeId = undefined;
+          const assignedTo = row.AssignedTo || row['Assigned To'];
+          if (assignedTo) {
+             const member = teamMembers.find((m: any) => m.email === assignedTo || m.displayName === assignedTo);
+             if (member) assigneeId = member.id;
+          }
+
+          const statusVal = row.Status;
+          const priorityVal = row.Priority;
+          
+          const newCase = {
+            releaseId: releaseId,
+            suite: row.Suite,
+            functionality: row.Functionality || '',
+            title: row.Title,
+            description: row.Description || '',
+            expectedResult: row.ExpectedResult || row['Expected Result'] || '',
+            actualResult: row.ActualResult || row['Actual Result'] || '',
+            priority: (['Low', 'Medium', 'High'].includes(priorityVal) ? priorityVal : 'Medium') as any,
+            status: (['Untested', 'In Progress', 'Passed', 'Failed', 'Blocked'].includes(statusVal) ? statusVal : 'Untested') as any,
+            assignedTo: assigneeId,
+            comments: row.Comments || ''
+          };
+          await addTestCase(newCase);
+        }
+        alert('Import Completed!');
+      } catch (err: any) {
+        alert('Error during import: ' + err.message);
+      }
+    };
+
+    if (file.name.endsWith('.csv')) {
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: (results) => processData(results.data),
+        error: (error: any) => alert('CSV Parse Error: ' + error.message)
+      });
+    } else {
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const bstr = evt.target?.result;
+        if (!bstr) return;
+        try {
+          const workbook = XLSX.read(bstr, { type: 'binary' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+          processData(json);
+        } catch (err) {
+          alert('Excel Parse Error');
+        }
+      };
+      reader.readAsBinaryString(file);
+    }
+    
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
 
   const handleOpenNew = () => {
     setEditingCase(null);
@@ -126,144 +309,14 @@ export default function TestCases() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const data = evt.target?.result;
-      if (!data) return;
-
-      try {
-        const workbook = XLSX.read(data, { type: 'binary' });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const json = XLSX.utils.sheet_to_json<any>(worksheet, { defval: "" });
-
-        const parseTestStatus = (val: any, fallback: TestStatus): TestStatus => {
-          if (!val) return fallback;
-          const s = String(val).trim().toLowerCase();
-          if (s.startsWith('pass')) return 'Passed';
-          if (s.startsWith('fail')) return 'Failed';
-          if (s.startsWith('block')) return 'Blocked';
-          if (s.startsWith('untest')) return 'Untested';
-          return fallback;
-        };
-
-        const parsePriority = (val: any, fallback: Priority): Priority => {
-          if (!val) return fallback;
-          const s = String(val).trim().toLowerCase();
-          if (s.startsWith('high')) return 'High';
-          if (s.startsWith('med')) return 'Medium';
-          if (s.startsWith('low')) return 'Low';
-          return fallback;
-        };
-
-        let currentMaxId = testCases.reduce((max, t) => {
-          if (t.displayId && t.displayId.startsWith('TC-')) {
-            const num = parseInt(t.displayId.replace('TC-', ''), 10);
-            return !isNaN(num) && num > max ? num : max;
-          }
-          return max;
-        }, 0);
-
-        json.forEach((rawRow) => {
-          // Normalize keys to avoid whitespace issues
-          const row: any = {};
-          for (const k in rawRow) {
-            row[k.trim()] = rawRow[k];
-          }
-
-          const rowId = row['ID'] ? String(row['ID']).trim() : '';
-          const rowTitle = String(row['Test Case'] !== undefined ? row['Test Case'] : (row['Title'] || '')).trim();
-          const rowSuite = String(row['Suite'] !== undefined ? row['Suite'] : (row['Test Suite'] || 'General')).trim();
-          const rowFunctionality = row['Functionality'] !== undefined ? String(row['Functionality']).trim() : '';
-
-          const rowAssignedTo = row['Assigned To'] !== undefined ? String(row['Assigned To']).trim() : '';
-          const rowComments = row['Comments'] !== undefined ? String(row['Comments']) : '';
-
-          let existing = rowId ? testCases.find(tc => tc.displayId === rowId || tc.id === rowId) : null;
-          
-          if (!existing && rowTitle) {
-            existing = testCases.find(tc => tc.title.trim() === rowTitle && tc.suite.trim() === rowSuite);
-          }
-          
-          if (existing) {
-            updateTestCase(existing.id, {
-              suite: rowSuite || existing.suite,
-              functionality: rowFunctionality || existing.functionality,
-              title: row['Test Case'] !== undefined ? row['Test Case'] : (row['Title'] !== undefined ? row['Title'] : existing.title),
-              description: row['Steps'] !== undefined ? row['Steps'] : (row['Description'] !== undefined ? row['Description'] : existing.description),
-              expectedResult: row['Expected Result'] !== undefined ? row['Expected Result'] : existing.expectedResult,
-              actualResult: row['Actual Result'] !== undefined ? row['Actual Result'] : existing.actualResult,
-              comments: row['Comments'] !== undefined ? rowComments : existing.comments,
-              assignedTo: row['Assigned To'] !== undefined ? rowAssignedTo : existing.assignedTo,
-              priority: parsePriority(row['Priority'], existing.priority),
-              status: parseTestStatus(row['Status'], existing.status),
-            });
-          } else {
-            currentMaxId++;
-            const newDisplayId = `TC-${String(currentMaxId).padStart(3, '0')}`;
-            
-            addTestCase({
-              displayId: rowId && String(rowId).startsWith('TC-') ? rowId : newDisplayId,
-              suite: rowSuite || 'General',
-              functionality: rowFunctionality || '',
-              title: row['Test Case'] || row['Title'] || 'Untitled',
-              description: row['Steps'] || row['Description'] || '',
-              expectedResult: row['Expected Result'] || '',
-              actualResult: row['Actual Result'] || '',
-              comments: rowComments || '',
-              assignedTo: rowAssignedTo || '',
-              priority: parsePriority(row['Priority'], 'Medium'),
-              status: parseTestStatus(row['Status'], 'Untested'),
-              releaseId: releaseId || '',
-            });
-          }
-        });
-      } catch (err) {
-        console.error('Error parsing excel file', err);
-      }
-      
-      // Reset input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    };
-
-    reader.readAsBinaryString(file);
-  };
-
-  const handleExportExcel = () => {
-    const data = activeCases.map(tc => {
-      return {
-        'ID': tc.displayId || tc.id,
-        'Test Suite': tc.suite,
-        'Test Case': tc.title,
-        'Functionality': tc.functionality || '',
-        'Steps': tc.description,
-        'Expected Result': tc.expectedResult,
-        'Actual Result': tc.actualResult || '',
-        'Assigned To': tc.assignedTo || '',
-        'Comments': tc.comments || '',
-        'Priority': tc.priority,
-        'Status': tc.status,
-      };
-    });
-
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Test Cases');
-    
-    XLSX.writeFile(workbook, `TestCases_${releaseId || 'All'}.xlsx`);
-  };
 
   const statusColors = {
     Passed: 'bg-green-100 text-green-800',
     Failed: 'bg-red-100 text-red-800',
     Blocked: 'bg-amber-100 text-amber-800',
-    Untested: 'bg-slate-100 text-slate-800'
+    Untested: 'bg-slate-100 text-slate-800',
+    'In Progress': 'bg-yellow-400 text-yellow-900'
   };
 
   const priorityColors = {
@@ -281,21 +334,8 @@ export default function TestCases() {
           <p className="text-sm text-slate-500 mt-1">Plan, manage, and execute your test suites.</p>
         </div>
         <div className="flex gap-3">
-          <input 
-            type="file" 
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            accept=".xlsx, .xls, .csv" 
-            className="hidden" 
-          />
-          <button 
-            onClick={handleExportExcel}
-            disabled={activeCases.length === 0}
-            className={`bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2 rounded-md font-medium transition-colors flex items-center text-sm ${activeCases.length === 0 ? 'opacity-50 cursor-not-allowed hover:bg-white' : ''}`}
-          >
-            <Download size={18} className="mr-2" />
-            Export Excel
-          </button>
+          
+          
           <button 
             onClick={() => fileInputRef.current?.click()}
             className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2 rounded-md font-medium transition-colors flex items-center text-sm"
@@ -315,15 +355,70 @@ export default function TestCases() {
 
       <div className="bg-white rounded-lg border border-slate-200 flex-1 flex flex-col overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Search by ID, Title, or Suite..." 
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-            />
+          <div className="flex flex-1 items-center justify-between w-full">
+            <div className="flex space-x-2 text-sm">
+              <div className="flex items-center text-slate-500 font-medium mr-2"><Filter size={14} className="mr-1"/> Filters:</div>
+              <select 
+                className="border border-slate-200 rounded-md px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={filterFunctionality}
+                onChange={(e) => setFilterFunctionality(e.target.value)}
+              >
+                <option value="">All Functionalities</option>
+                {uniqueFunctionalities.map((f: any) => (
+                  <option key={f} value={f}>{f}</option>
+                ))}
+              </select>
+              <select 
+                className="border border-slate-200 rounded-md px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={filterAssignedTo}
+                onChange={(e) => setFilterAssignedTo(e.target.value)}
+              >
+                <option value="">All Assignees</option>
+                {uniqueAssignees.map((a: any) => {
+                  const member = availableAssignees.find((m: any) => m.id === a || m.displayName?.toLowerCase() === a.toLowerCase() || m.email?.toLowerCase() === a.toLowerCase());
+                  return <option key={a} value={a}>{member?.displayName || a}</option>;
+                })}
+              </select>
+              <select 
+                className="border border-slate-200 rounded-md px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                {uniqueStatuses.map((s: any) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            
+            <div className="flex space-x-2">
+              <input 
+                type="file" 
+                accept=".csv,.xlsx,.xls" 
+                ref={fileInputRef} 
+                style={{ display: 'none' }} 
+                onChange={handleImportFile} 
+              />
+              <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
+                <Upload size={16} className="mr-1.5" /> Import
+              </button>
+              <button onClick={handleExportCSV} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" title="Export as CSV">
+                <Download size={16} className="mr-1.5" /> CSV
+              </button>
+              <button onClick={handleExportExcel} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" title="Export as Excel">
+                <Download size={16} className="mr-1.5" /> Excel
+              </button>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                <input 
+                  type="text" 
+                  placeholder="Search test cases..." 
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-64 pl-10 pr-4 py-2 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -368,7 +463,7 @@ export default function TestCases() {
                     <td className="px-2 py-3 text-sm font-medium text-slate-800 align-top">
                       <div className="flex flex-col space-y-1">
                         <div className="flex items-center space-x-1">
-                          <span className="whitespace-pre-wrap break-words">{tc.title}</span>
+                          <div className="text-base font-semibold text-slate-800 break-words">{tc.title}</div>
                           {tc.imageUrls && tc.imageUrls.length > 0 && (
                             <ImageIcon size={14} className="text-blue-500 flex-shrink-0" title={`${tc.imageUrls.length} attachment(s)`} />
                           )}
@@ -377,28 +472,69 @@ export default function TestCases() {
                     </td>
                   )}
                   {!hiddenColumns.includes('Functionality') && (
-                    <td className="px-2 py-3 text-xs text-slate-600 align-top">
-                      <div className="whitespace-pre-wrap break-words">{tc.functionality || '-'}</div>
+                    <td className="px-2 py-3 text-sm text-slate-700 align-top">
+                      <div className="whitespace-pre-wrap break-words max-h-40 overflow-y-auto pr-2 custom-scrollbar leading-relaxed">{tc.functionality || '-'}</div>
                     </td>
                   )}
                   {!hiddenColumns.includes('Steps') && (
-                    <td className="px-2 py-3 text-xs text-slate-600 align-top">
-                      <div className="whitespace-pre-wrap break-words">{tc.description}</div>
+                    <td className="px-2 py-3 text-sm text-slate-700 align-top">
+                      {tc.description ? (
+                        <ul className="list-disc pl-4 space-y-1 max-h-40 overflow-y-auto pr-2 custom-scrollbar leading-relaxed">
+                          {tc.description.split('\n').filter(step => step.trim() !== '').map((step, i) => (
+                            <li key={i}>{step.replace(/^\d+[\.\)]\s*/, '')}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div className="text-slate-400">-</div>
+                      )}
                     </td>
                   )}
                   {!hiddenColumns.includes('Expected Result') && (
-                    <td className="px-2 py-3 text-xs text-slate-600 align-top">
-                      <div className="whitespace-pre-wrap break-words">{tc.expectedResult}</div>
+                    <td className="px-2 py-3 text-sm text-slate-700 align-top">
+                      <div className="whitespace-pre-wrap break-words max-h-40 overflow-y-auto pr-2 custom-scrollbar leading-relaxed">{tc.expectedResult}</div>
                     </td>
                   )}
                   {!hiddenColumns.includes('Actual Result') && (
-                    <td className="px-2 py-3 text-xs text-slate-600 align-top">
-                      <div className="whitespace-pre-wrap break-words">{tc.actualResult || '-'}</div>
+                    <td className="px-2 py-3 text-sm text-slate-700 align-top">
+                      <div className="whitespace-pre-wrap break-words max-h-40 overflow-y-auto pr-2 custom-scrollbar leading-relaxed">{tc.actualResult || '-'}</div>
                     </td>
                   )}
                   {!hiddenColumns.includes('Assigned To') && (
-                    <td className="px-2 py-3 text-xs text-slate-600 align-top">
-                      <div className="whitespace-pre-wrap break-words font-medium">{tc.assignedTo || '-'}</div>
+                    <td className="px-2 py-3 text-sm text-slate-700 align-top">
+                      <select
+                        value={getSelectedAssigneeValue(tc.assignedTo)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateTestCase(tc.id, { assignedTo: val });
+                        }}
+                        className={`w-full max-w-[145px] text-xs rounded-md border transition-all cursor-pointer truncate py-1 px-2 focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                          tc.assignedTo
+                            ? 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 font-medium'
+                            : 'bg-white hover:bg-slate-50 text-slate-400 border-dashed border-slate-300 italic'
+                        }`}
+                        title={tc.assignedTo ? `Assigned to: ${getSelectedAssigneeLabel(tc.assignedTo)}` : 'Click to assign test case directly'}
+                      >
+                        <option value="" className="text-slate-400 italic bg-white">
+                          Unassigned
+                        </option>
+                        {availableAssignees.map((member: any) => {
+                          const val = member.displayName || member.email;
+                          return (
+                            <option key={member.id || val} value={val} className="text-slate-800 not-italic bg-white">
+                              {member.displayName || member.email}
+                            </option>
+                          );
+                        })}
+                        {tc.assignedTo && !availableAssignees.some((m: any) => 
+                          m.id === tc.assignedTo || 
+                          m.displayName?.toLowerCase() === tc.assignedTo.toLowerCase() || 
+                          m.email?.toLowerCase() === tc.assignedTo.toLowerCase()
+                        ) && (
+                          <option value={tc.assignedTo} className="text-slate-800 not-italic bg-white">
+                            {tc.assignedTo}
+                          </option>
+                        )}
+                      </select>
                     </td>
                   )}
                   {!hiddenColumns.includes('Status') && (
@@ -409,6 +545,7 @@ export default function TestCases() {
                         className={`px-2 py-1 text-xs font-semibold uppercase tracking-wide rounded-full border-0 cursor-pointer focus:ring-2 focus:ring-blue-500 ${statusColors[tc.status]}`}
                       >
                         <option value="Untested" className="bg-white text-slate-800">UNTESTED</option>
+                        <option value="In Progress" className="bg-white text-slate-800">IN PROGRESS</option>
                         <option value="Passed" className="bg-white text-slate-800">PASSED</option>
                         <option value="Failed" className="bg-white text-slate-800">FAILED</option>
                         <option value="Blocked" className="bg-white text-slate-800">BLOCKED</option>
@@ -416,7 +553,7 @@ export default function TestCases() {
                     </td>
                   )}
                   {!hiddenColumns.includes('Comments') && (
-                    <td className="px-2 py-3 text-xs text-slate-600 align-top">
+                    <td className="px-2 py-3 text-sm text-slate-700 align-top">
                       <div className="whitespace-pre-wrap break-words">{tc.comments || '-'}</div>
                     </td>
                   )}
@@ -511,7 +648,7 @@ export default function TestCases() {
                     <option value="Low">Low</option>
                     <option value="Medium">Medium</option>
                     <option value="High">High</option>
-                    <option value="Critical">Critical</option>
+                    
                   </select>
                 </div>
 
@@ -541,13 +678,26 @@ export default function TestCases() {
 
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-slate-700 mb-1">Assigned To (Optional)</label>
-                  <select name="assignedTo" defaultValue={editingCase?.assignedTo || ''} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                  <select 
+                    name="assignedTo" 
+                    defaultValue={getSelectedAssigneeValue(editingCase?.assignedTo)} 
+                    className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 text-sm"
+                  >
                     <option value="">Unassigned</option>
-                    {teamMembers.map((member) => (
+                    {availableAssignees.map((member: any) => (
                       <option key={member.id} value={member.displayName || member.email}>
                         {member.displayName || member.email}
                       </option>
                     ))}
+                    {editingCase?.assignedTo && !availableAssignees.some((m: any) => 
+                      m.id === editingCase.assignedTo || 
+                      m.displayName?.toLowerCase() === editingCase.assignedTo.toLowerCase() || 
+                      m.email?.toLowerCase() === editingCase.assignedTo.toLowerCase()
+                    ) && (
+                      <option value={editingCase.assignedTo}>
+                        {editingCase.assignedTo}
+                      </option>
+                    )}
                   </select>
                 </div>
 
@@ -569,6 +719,7 @@ export default function TestCases() {
                   <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
                   <select name="status" defaultValue={editingCase?.status || 'Untested'} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
                     <option value="Untested">Untested</option>
+                    <option value="In Progress">In Progress</option>
                     <option value="Passed">Passed</option>
                     <option value="Failed">Failed</option>
                     <option value="Blocked">Blocked</option>

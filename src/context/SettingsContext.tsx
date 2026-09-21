@@ -15,7 +15,10 @@ interface SettingsContextType {
 const defaultSettings = {
   testCasesHiddenColumns: [],
   defectsHiddenColumns: [],
-  profileRestriction: 'none' as const
+  profileRestriction: 'none' as const,
+  archivedWorkspaces: [],
+  archivedProjects: [],
+  archivedReleases: []
 };
 
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
@@ -39,13 +42,33 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
          console.warn("Could not load settings:", settingsError);
       }
 
+      
       // Fetch roles
       const { data: rolesData, error: rolesError } = await supabase.from('roles').select('*').order('name');
-      if (rolesData) {
+      
+      if (rolesData && rolesData.length > 0) {
         setRoles(rolesData);
-      } else if (rolesError && !rolesError.message.includes('relation "roles" does not exist')) {
-         console.warn("Could not load roles:", rolesError);
+      } else {
+        // Fallback to default roles if table is empty or missing
+        setRoles([
+          {
+            id: 'role-1',
+            name: 'Admin',
+            permissions: { manageSettings: true, manageTeam: true, viewTestCases: true, viewDefects: true, editProfile: true }
+          },
+          {
+            id: 'role-2',
+            name: 'Member',
+            permissions: { manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: true }
+          },
+          {
+            id: 'role-3',
+            name: 'Viewer',
+            permissions: { manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: false }
+          }
+        ]);
       }
+
     } catch (err) {
       console.error('Error fetching settings/roles:', err);
     } finally {
@@ -57,7 +80,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const newSettings = { ...settings, ...updates };
     setSettings(newSettings); // Optimistic UI
     try {
-      await supabase.from('settings').upsert({ type: 'global', data: newSettings }, { onConflict: 'type' });
+      const { error } = await supabase.from('settings').upsert({ type: 'global', data: newSettings }, { onConflict: 'type' });
+      if (error) {
+         console.error("Supabase error updating settings:", error);
+         alert("Failed to update settings in database: " + error.message + "\n\nPlease make sure the 'settings' table exists and has RLS policies allowing updates.");
+      }
     } catch (err) {
       console.error("Failed to update settings:", err);
       // Revert optimism if needed (not doing for simplicity)

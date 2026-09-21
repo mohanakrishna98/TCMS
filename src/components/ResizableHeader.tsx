@@ -5,6 +5,9 @@ interface ResizableHeaderProps extends React.ThHTMLAttributes<HTMLTableCellEleme
   width: number;
   setWidth: (id: string, newWidth: number) => void;
   minWidth?: number;
+  children?: React.ReactNode;
+  className?: string;
+  onClick?: (e: React.MouseEvent<HTMLTableCellElement>) => void;
 }
 
 export default function ResizableHeader({ 

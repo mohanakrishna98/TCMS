@@ -1,9 +1,10 @@
-export type Priority = 'Low' | 'Medium' | 'High' | 'Critical';
-export type TestStatus = 'Untested' | 'Passed' | 'Failed' | 'Blocked';
-export type DefectStatus = 'Open' | 'In Progress' | 'Resolved' | 'Closed';
-export type DefectSeverity = 'Minor' | 'Major' | 'Critical';
+export type Priority = 'Low' | 'Medium' | 'High';
+export type TestStatus = 'Untested' | 'In Progress' | 'Passed' | 'Failed' | 'Blocked';
+export type DefectStatus = 'Open' | 'In Progress' | 'Ready for Test' | 'Resolved' | 'Closed' | 'Deferred/Backlogged';
+export type DefectSeverity = 'Low' | 'Medium' | 'High' | 'Critical';
 
 export interface Team {
+  isArchived?: boolean;
   id: string;
   name: string;
   createdAt?: string;
@@ -24,7 +25,8 @@ export interface TeamMember {
 export interface Project {
   id: string;
   name: string;
-  teamId?: string; // Optional for backward compatibility before migration
+  teamId?: string;
+  isArchived?: boolean;
 }
 
 export interface Release {
@@ -33,6 +35,7 @@ export interface Release {
   name: string;
   status: 'Planning' | 'Active' | 'Completed';
   testPlan?: string;
+  isArchived?: boolean;
 }
 
 export interface TestCase {
@@ -61,7 +64,10 @@ export interface Defect {
   description: string;
   status: DefectStatus;
   severity: DefectSeverity;
-  testCaseId?: string; // Optional link to a specific test case
+  priority?: Priority;
+  testCaseId?: string;
+  assignedTo?: string;
+  functionality?: string; // Optional link to a specific test case
   createdAt: string;
   updatedAt: string;
   imageUrls?: string[];
@@ -87,5 +93,8 @@ export interface AppSettings {
     testCasesHiddenColumns: string[];
     defectsHiddenColumns: string[];
     profileRestriction: 'none' | 'readonly' | 'hidden';
+    archivedWorkspaces?: string[];
+    archivedProjects?: string[];
+    archivedReleases?: string[];
   };
 }
