@@ -23,7 +23,7 @@ export default function Login() {
   }
 
   if (user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -48,8 +48,11 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-      <div className="max-w-md w-full bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-8">
+      <div className="max-w-md w-full bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center relative">
+        <a href="/" className="inline-block text-xs font-semibold text-slate-500 hover:text-blue-600 transition-colors mb-4">
+          &larr; Back to Platform Overview &amp; Steps
+        </a>
         <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-6">
           <ShieldCheck size={32} />
         </div>

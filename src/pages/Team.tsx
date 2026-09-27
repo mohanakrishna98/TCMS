@@ -215,8 +215,8 @@ export default function Team() {
     <div className="flex flex-col h-full space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-800">Workspaces & Teams</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage isolated workspaces and invite team members.</p>
+          <h1 className="text-2xl font-semibold text-slate-800">Workspace</h1>
+          <p className="text-sm text-slate-500 mt-1">Manage workspaces, project isolation, and team members.</p>
         </div>
         <button
           onClick={() => setIsCreatingTeam(true)}

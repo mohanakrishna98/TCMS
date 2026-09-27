@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Team, TeamMember } from '../types';
 import { useAuth } from './AuthContext';
+import { logSecurityEvent } from '../lib/auditLogger';
 
 interface WorkspaceContextType {
   teams: Team[];
@@ -25,11 +26,37 @@ const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefin
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
-  const [teams, setTeams] = useState<Team[]>([]);
-  const [activeTeam, setActiveTeam] = useState<Team | null>(null);
+  const [teams, setTeams] = useState<Team[]>(() => {
+    try {
+      const cached = localStorage.getItem('qa_nexus_cached_teams');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeTeam, setActiveTeamState] = useState<Team | null>(() => {
+    try {
+      const cachedActive = localStorage.getItem('qa_nexus_cached_active_team');
+      if (cachedActive) return JSON.parse(cachedActive);
+      const cached = localStorage.getItem('qa_nexus_cached_teams');
+      const list = cached ? JSON.parse(cached) : [];
+      return list.length > 0 ? list[0] : null;
+    } catch {
+      return null;
+    }
+  });
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [rlsError, setRlsError] = useState(false);
+
+  const setActiveTeam = (team: Team | null) => {
+    setActiveTeamState(team);
+    if (team) {
+      localStorage.setItem('qa_nexus_cached_active_team', JSON.stringify(team));
+    } else {
+      localStorage.removeItem('qa_nexus_cached_active_team');
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -48,20 +75,52 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       const { data, error } = await supabase.from('teams').select('*').order('name');
       if (error) {
-        console.error("Error fetching teams:", error);
-        if (error.code === '42P17' || (error.message && error.message.includes('recursion'))) {
-          setRlsError(true);
+        if (error.message?.includes('Failed to fetch') || error.message === 'TypeError: Failed to fetch') {
+          console.warn("Network offline or transient fetch issue fetching teams (using local cache):", error.message);
+        } else {
+          console.warn("Issue fetching teams:", error);
+          if (error.code === '42P17' || (error.message && error.message.includes('recursion'))) {
+            setRlsError(true);
+          }
         }
+        // Fallback to cache if teams state is currently empty
+        try {
+          const cached = localStorage.getItem('qa_nexus_cached_teams');
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed.length > 0) {
+              setTeams(parsed);
+              if (!activeTeam) setActiveTeam(parsed[0]);
+            }
+          }
+        } catch (_) {}
       } else if (data) {
         setTeams(data);
-        if (data.length > 0 && !activeTeam) {
-          setActiveTeam(data[0]);
-        } else if (data.length === 0) {
+        localStorage.setItem('qa_nexus_cached_teams', JSON.stringify(data));
+        if (data.length > 0) {
+          const stillExists = activeTeam && data.some(t => t.id === activeTeam.id);
+          const nextActive = stillExists ? activeTeam : data[0];
+          setActiveTeam(nextActive);
+        } else {
           setActiveTeam(null);
         }
       }
-    } catch (err) {
-      console.error("Fetch teams exception:", err);
+    } catch (err: any) {
+      if (err?.message?.includes('Failed to fetch') || String(err).includes('Failed to fetch')) {
+        console.warn("Network issue fetching teams (using cache fallback):", err?.message);
+      } else {
+        console.warn("Fetch teams exception:", err);
+      }
+      try {
+        const cached = localStorage.getItem('qa_nexus_cached_teams');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed.length > 0) {
+            setTeams(parsed);
+            if (!activeTeam) setActiveTeam(parsed[0]);
+          }
+        }
+      } catch (_) {}
     }
     setLoading(false);
   };
@@ -110,6 +169,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     setTeams(prev => [...prev, newTeam]);
     if (!activeTeam) setActiveTeam(newTeam);
+
+    if (user) {
+      logSecurityEvent({
+        actorId: user.id,
+        actorEmail: user.email || 'user',
+        action: 'WORKSPACE_CREATED',
+        category: 'access_control',
+        severity: 'info',
+        resourceType: 'workspace',
+        resourceId: newTeam.id,
+        details: { workspaceName: newTeam.name }
+      });
+    }
     
     return newTeam;
   };
@@ -135,6 +207,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         return next;
       });
+
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'WORKSPACE_DELETED',
+          category: 'access_control',
+          severity: 'warn',
+          resourceType: 'workspace',
+          resourceId: id,
+          details: { workspaceId: id }
+        });
+      }
       
     } catch (err: any) {
       console.error("Delete team exception:", err);
@@ -152,13 +237,33 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const fetchTeamMembers = async (teamId: string) => {
-    const { data, error } = await supabase
-      .from('team_members')
-      .select('*, users:userId(email, displayName)')
-      .eq('teamId', teamId);
-      
-    if (error) console.error("Error fetching members:", error);
-    if (data) setTeamMembers(data);
+    try {
+      const { data, error } = await supabase
+        .from('team_members')
+        .select('*, users:userId(email, displayName)')
+        .eq('teamId', teamId);
+        
+      if (error) {
+        if (error.message?.includes('Failed to fetch') || error.message === 'TypeError: Failed to fetch') {
+          console.warn("Network issue fetching members (preview fallback):", error.message);
+        } else {
+          console.warn("Issue fetching members:", error);
+        }
+        try {
+          const cached = localStorage.getItem(`qa_nexus_members_${teamId}`);
+          if (cached) setTeamMembers(JSON.parse(cached));
+        } catch (_) {}
+      } else if (data) {
+        setTeamMembers(data);
+        localStorage.setItem(`qa_nexus_members_${teamId}`, JSON.stringify(data));
+      }
+    } catch (err: any) {
+      console.warn("Exception fetching members:", err?.message || err);
+      try {
+        const cached = localStorage.getItem(`qa_nexus_members_${teamId}`);
+        if (cached) setTeamMembers(JSON.parse(cached));
+      } catch (_) {}
+    }
   };
 
   const addTeamMember = async (teamId: string, email: string, role: string): Promise<{ success: boolean; message: string; emailSent?: boolean; directLink?: string }> => {
@@ -200,6 +305,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           throw memberError;
         }
         await fetchTeamMembers(teamId);
+
+        if (user) {
+          logSecurityEvent({
+            actorId: user.id,
+            actorEmail: user.email || 'user',
+            action: 'TEAM_MEMBER_INVITED',
+            category: 'access_control',
+            severity: 'info',
+            resourceType: 'team_member',
+            resourceId: targetUserId,
+            details: { targetEmail: trimmedEmail, assignedRole: role, teamId }
+          });
+        }
+
         return {
           success: true,
           emailSent: false,
@@ -269,6 +388,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (error) throw error;
     setTeamMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
+
+    if (user) {
+      logSecurityEvent({
+        actorId: user.id,
+        actorEmail: user.email || 'user',
+        action: 'MEMBER_ROLE_UPDATED',
+        category: 'access_control',
+        severity: 'info',
+        resourceType: 'team_member',
+        resourceId: userId,
+        details: { teamId, newRole }
+      });
+    }
   };
 
   const transferWorkspaceOwnership = async (teamId: string, newOwnerUserId: string, currentUserId?: string) => {
@@ -278,6 +410,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // 2. If the existing owner is transferring sole ownership, adjust their role to member
     if (currentUserId && currentUserId !== newOwnerUserId) {
       await updateTeamMemberRole(teamId, currentUserId, 'member');
+    }
+
+    if (user) {
+      logSecurityEvent({
+        actorId: user.id,
+        actorEmail: user.email || 'user',
+        action: 'WORKSPACE_OWNERSHIP_TRANSFERRED',
+        category: 'access_control',
+        severity: 'warn',
+        resourceType: 'workspace',
+        resourceId: teamId,
+        details: { newOwnerUserId, previousOwnerUserId: currentUserId }
+      });
     }
   };
 
@@ -290,6 +435,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       if (res.ok) {
         setTeamMembers(prev => prev.filter(m => m.userId !== userId));
+        if (user) {
+          logSecurityEvent({
+            actorId: user.id,
+            actorEmail: user.email || 'user',
+            action: 'MEMBER_REMOVED',
+            category: 'access_control',
+            severity: 'warn',
+            resourceType: 'team_member',
+            resourceId: userId,
+            details: { teamId }
+          });
+        }
         return;
       }
     } catch (e) {
@@ -303,6 +460,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       
     if (error) throw error;
     setTeamMembers(prev => prev.filter(m => m.userId !== userId));
+
+    if (user) {
+      logSecurityEvent({
+        actorId: user.id,
+        actorEmail: user.email || 'user',
+        action: 'MEMBER_REMOVED',
+        category: 'access_control',
+        severity: 'warn',
+        resourceType: 'team_member',
+        resourceId: userId,
+        details: { teamId }
+      });
+    }
   };
 
   return (

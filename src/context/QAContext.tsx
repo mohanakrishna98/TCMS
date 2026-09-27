@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { TestCase, Defect, Project, Release } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
+import { logSecurityEvent } from '../lib/auditLogger';
+import { stripDangerousTags, truncateSafe } from '../lib/securitySanitizer';
 
 interface QAContextType {
   projects: Project[];
@@ -28,10 +30,30 @@ const QAContext = createContext<QAContextType | undefined>(undefined);
 
 export function QAProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [releases, setReleases] = useState<Release[]>([]);
-  const [testCases, setTestCases] = useState<TestCase[]>([]);
-  const [defects, setDefects] = useState<Defect[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => {
+    try {
+      const c = localStorage.getItem('qa_nexus_cached_projects');
+      return c ? JSON.parse(c) : [];
+    } catch { return []; }
+  });
+  const [releases, setReleases] = useState<Release[]>(() => {
+    try {
+      const c = localStorage.getItem('qa_nexus_cached_releases');
+      return c ? JSON.parse(c) : [];
+    } catch { return []; }
+  });
+  const [testCases, setTestCases] = useState<TestCase[]>(() => {
+    try {
+      const c = localStorage.getItem('qa_nexus_cached_cases');
+      return c ? JSON.parse(c) : [];
+    } catch { return []; }
+  });
+  const [defects, setDefects] = useState<Defect[]>(() => {
+    try {
+      const c = localStorage.getItem('qa_nexus_cached_defects');
+      return c ? JSON.parse(c) : [];
+    } catch { return []; }
+  });
   const [loading, setLoading] = useState(true);
 
   const fetchData = async () => {
@@ -43,12 +65,28 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
         supabase.from('defects').select('*'),
       ]);
 
-      if (pRes.data) setProjects(pRes.data);
-      if (rRes.data) setReleases(rRes.data);
-      if (tRes.data) setTestCases(tRes.data);
-      if (dRes.data) setDefects(dRes.data);
-    } catch (err) {
-      console.error("Error fetching data:", err);
+      if (pRes.data) {
+        setProjects(pRes.data);
+        localStorage.setItem('qa_nexus_cached_projects', JSON.stringify(pRes.data));
+      }
+      if (rRes.data) {
+        setReleases(rRes.data);
+        localStorage.setItem('qa_nexus_cached_releases', JSON.stringify(rRes.data));
+      }
+      if (tRes.data) {
+        setTestCases(tRes.data);
+        localStorage.setItem('qa_nexus_cached_cases', JSON.stringify(tRes.data));
+      }
+      if (dRes.data) {
+        setDefects(dRes.data);
+        localStorage.setItem('qa_nexus_cached_defects', JSON.stringify(dRes.data));
+      }
+    } catch (err: any) {
+      if (err?.message?.includes('Failed to fetch') || String(err).includes('Failed to fetch')) {
+        console.warn("Network issue fetching QA data, using local cache:", err?.message);
+      } else {
+        console.warn("Issue fetching data:", err);
+      }
     }
   };
 
@@ -98,23 +136,57 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const addProject = async (project: Omit<Project, 'id'>) => {
-    // teamId should be injected by the WorkspaceContext if not present
-    const { data, error } = await supabase.from('projects').insert(project).select().single();
+    const cleanProject = {
+      ...project,
+      name: truncateSafe(stripDangerousTags(project.name), 100),
+    };
+    const { data, error } = await supabase.from('projects').insert(cleanProject).select().single();
     if (error) {
       console.error('Error adding project:', error);
       throw error;
     }
-    if (data) setProjects(prev => [...prev, data]);
+    if (data) {
+      setProjects(prev => [...prev, data]);
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'PROJECT_CREATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'project',
+          resourceId: data.id,
+          details: { projectName: data.name, teamId: data.teamId }
+        });
+      }
+    }
   };
 
   const updateProject = async (id: string, updates: Partial<Project>) => {
-    const { data } = await supabase.from('projects').update(updates).eq('id', id).select().single();
-    if (data) setProjects(prev => prev.map(p => p.id === id ? data : p));
+    const cleanUpdates = {
+      ...updates,
+      ...(updates.name ? { name: truncateSafe(stripDangerousTags(updates.name), 100) } : {})
+    };
+    const { data } = await supabase.from('projects').update(cleanUpdates).eq('id', id).select().single();
+    if (data) {
+      setProjects(prev => prev.map(p => p.id === id ? data : p));
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'PROJECT_UPDATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'project',
+          resourceId: id,
+          details: { updatedFields: Object.keys(updates) }
+        });
+      }
+    }
   };
 
   const deleteProject = async (id: string) => {
     try {
-      // Call the backend RPC to handle the secure cascading deletion
       const { error: rpcError } = await supabase.rpc('delete_project_force', { project_id_to_delete: id });
       
       if (rpcError) {
@@ -125,9 +197,21 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
         throw new Error(rpcError.message || "Failed to delete project due to database permissions.");
       }
       
-      // Update local state ONLY if the database deletion succeeded
       setProjects(prev => prev.filter(p => p.id !== id));
       setReleases(prev => prev.filter(r => r.projectId !== id));
+
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'PROJECT_DELETED',
+          category: 'data_mutation',
+          severity: 'warn',
+          resourceType: 'project',
+          resourceId: id,
+          details: { cascadedReleasesDeleted: true }
+        });
+      }
     } catch (err: any) {
       console.error("Delete project exception:", err);
       throw err;
@@ -135,18 +219,55 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addRelease = async (release: Omit<Release, 'id'>) => {
-    const { data } = await supabase.from('releases').insert(release).select().single();
-    if (data) setReleases(prev => [...prev, data]);
+    const cleanRelease = {
+      ...release,
+      name: truncateSafe(stripDangerousTags(release.name), 100),
+      ...(release.testPlan ? { testPlan: stripDangerousTags(release.testPlan) } : {})
+    };
+    const { data } = await supabase.from('releases').insert(cleanRelease).select().single();
+    if (data) {
+      setReleases(prev => [...prev, data]);
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'RELEASE_CREATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'release',
+          resourceId: data.id,
+          details: { releaseName: data.name, projectId: data.projectId, status: data.status }
+        });
+      }
+    }
   };
 
   const updateRelease = async (id: string, updates: Partial<Release>) => {
-    const { data } = await supabase.from('releases').update(updates).eq('id', id).select().single();
-    if (data) setReleases(prev => prev.map(r => r.id === id ? data : r));
+    const cleanUpdates = {
+      ...updates,
+      ...(updates.name ? { name: truncateSafe(stripDangerousTags(updates.name), 100) } : {}),
+      ...(updates.testPlan ? { testPlan: stripDangerousTags(updates.testPlan) } : {})
+    };
+    const { data } = await supabase.from('releases').update(cleanUpdates).eq('id', id).select().single();
+    if (data) {
+      setReleases(prev => prev.map(r => r.id === id ? data : r));
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'RELEASE_UPDATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'release',
+          resourceId: id,
+          details: { updatedFields: Object.keys(updates) }
+        });
+      }
+    }
   };
 
   const deleteRelease = async (id: string) => {
     try {
-      // Call the backend RPC to handle the secure cascading deletion
       const { error: rpcError } = await supabase.rpc('delete_release_force', { release_id_to_delete: id });
       
       if (rpcError) {
@@ -157,8 +278,20 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
         throw new Error(rpcError.message || "Failed to delete release due to database permissions.");
       }
       
-      // Update local state ONLY if the database deletion succeeded
       setReleases(prev => prev.filter(r => r.id !== id));
+
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'RELEASE_DELETED',
+          category: 'data_mutation',
+          severity: 'warn',
+          resourceType: 'release',
+          resourceId: id,
+          details: { releaseId: id }
+        });
+      }
     } catch (err: any) {
       console.error("Delete release exception:", err);
       throw err;
@@ -177,27 +310,91 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       }, 0);
       displayId = `TC-${String(maxId + 1).padStart(3, '0')}`;
     }
-    const { data } = await supabase.from('testCases').insert({ ...tc, displayId }).select().single();
-    if (data) setTestCases(prev => [...prev, data]);
+
+    // Input sanitization (OWASP A03 Injection Prevention)
+    const sanitizedTC = {
+      ...tc,
+      displayId,
+      title: truncateSafe(stripDangerousTags(tc.title), 255),
+      description: stripDangerousTags(tc.description),
+      expectedResult: stripDangerousTags(tc.expectedResult),
+      actualResult: tc.actualResult ? stripDangerousTags(tc.actualResult) : undefined,
+      comments: tc.comments ? stripDangerousTags(tc.comments) : undefined,
+      suite: truncateSafe(stripDangerousTags(tc.suite), 100),
+      functionality: tc.functionality ? truncateSafe(stripDangerousTags(tc.functionality), 100) : undefined,
+    };
+
+    const { data } = await supabase.from('testCases').insert(sanitizedTC).select().single();
+    if (data) {
+      setTestCases(prev => [...prev, data]);
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'TESTCASE_CREATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'test_case',
+          resourceId: data.id,
+          details: { displayId: data.displayId, title: data.title, releaseId: data.releaseId }
+        });
+      }
+    }
   };
 
   const updateTestCase = async (id: string, updates: Partial<TestCase>) => {
-    const { data } = await supabase.from('testCases').update({ ...updates, updatedAt: new Date().toISOString() }).eq('id', id).select().single();
-    if (data) setTestCases(prev => prev.map(t => t.id === id ? data : t));
+    const sanitizedUpdates: Partial<TestCase> = {
+      ...updates,
+      ...(updates.title ? { title: truncateSafe(stripDangerousTags(updates.title), 255) } : {}),
+      ...(updates.description ? { description: stripDangerousTags(updates.description) } : {}),
+      ...(updates.expectedResult ? { expectedResult: stripDangerousTags(updates.expectedResult) } : {}),
+      ...(updates.actualResult ? { actualResult: stripDangerousTags(updates.actualResult) } : {}),
+      ...(updates.comments ? { comments: stripDangerousTags(updates.comments) } : {}),
+      updatedAt: new Date().toISOString()
+    };
+
+    const { data } = await supabase.from('testCases').update(sanitizedUpdates).eq('id', id).select().single();
+    if (data) {
+      setTestCases(prev => prev.map(t => t.id === id ? data : t));
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'TESTCASE_UPDATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'test_case',
+          resourceId: id,
+          details: { updatedFields: Object.keys(updates), status: data.status, priority: data.priority }
+        });
+      }
+    }
   };
 
   const deleteTestCase = async (id: string) => {
+    const targetCase = testCases.find(t => t.id === id);
     const { error } = await supabase.from('testCases').delete().eq('id', id);
     if (error) {
       console.error("Delete error:", error);
       alert("Failed to delete test case: " + error.message);
     } else {
       setTestCases(prev => prev.filter(t => t.id !== id));
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'TESTCASE_DELETED',
+          category: 'data_mutation',
+          severity: 'warn',
+          resourceType: 'test_case',
+          resourceId: id,
+          details: { displayId: targetCase?.displayId, title: targetCase?.title }
+        });
+      }
     }
   };
 
   const deleteTestCases = async (ids: string[]): Promise<string[]> => {
-    // 1. Verify and clean the IDs by strictly comparing against currently known test cases
     const validIds = ids.filter(id => testCases.some(tc => tc.id === id));
     
     if (validIds.length === 0) {
@@ -209,8 +406,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     let errorMessage = '';
     const successfulIds: string[] = [];
 
-    // 2. Perform bulk deletion using the highly atomic .in() operator
-    // We do it in chunks of 20 to safely handle potentially large lists
     const chunkSize = 20;
     for (let i = 0; i < validIds.length; i += chunkSize) {
       const chunk = validIds.slice(i, i + chunkSize);
@@ -227,10 +422,8 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
           errorMessage = error.message;
           console.error(`Error in bulk delete chunk:`, error);
         } else if (data) {
-          // data will contain the rows actually deleted
           successfulIds.push(...data.map(d => d.id));
         } else {
-          // If no data returned but no error (rare), fallback to assuming chunk succeeded
           successfulIds.push(...chunk);
         }
       } catch (err) {
@@ -240,9 +433,20 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 3. Immediately update UI state to remove successfully deleted records
     if (successfulIds.length > 0) {
       setTestCases(prev => prev.filter(t => !successfulIds.includes(t.id)));
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'TESTCASE_BULK_DELETED',
+          category: 'data_mutation',
+          severity: 'warn',
+          resourceType: 'test_case',
+          resourceId: 'bulk',
+          details: { count: successfulIds.length, ids: successfulIds }
+        });
+      }
     }
 
     if (hasError) {
@@ -264,27 +468,84 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       }, 0);
       displayId = `DEF-${String(maxId + 1).padStart(3, '0')}`;
     }
+
+    const sanitizedDefect = {
+      ...defect,
+      displayId,
+      title: truncateSafe(stripDangerousTags(defect.title), 255),
+      description: stripDangerousTags(defect.description),
+      functionality: defect.functionality ? truncateSafe(stripDangerousTags(defect.functionality), 100) : undefined,
+    };
+
     const now = new Date().toISOString();
-    const { data, error } = await supabase.from('defects').insert({ ...defect, displayId, createdAt: now, updatedAt: now }).select().single();
+    const { data, error } = await supabase.from('defects').insert({ ...sanitizedDefect, createdAt: now, updatedAt: now }).select().single();
     if (error) {
       console.error('Error adding defect:', error);
       alert('Failed to save defect: ' + error.message);
     }
-    if (data) setDefects(prev => [...prev, data]);
+    if (data) {
+      setDefects(prev => [...prev, data]);
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'DEFECT_CREATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'defect',
+          resourceId: data.id,
+          details: { displayId: data.displayId, title: data.title, severity: data.severity }
+        });
+      }
+    }
   };
 
   const updateDefect = async (id: string, updates: Partial<Defect>) => {
-    const { data, error } = await supabase.from('defects').update({ ...updates, updatedAt: new Date().toISOString() }).eq('id', id).select().single();
+    const sanitizedUpdates: Partial<Defect> = {
+      ...updates,
+      ...(updates.title ? { title: truncateSafe(stripDangerousTags(updates.title), 255) } : {}),
+      ...(updates.description ? { description: stripDangerousTags(updates.description) } : {}),
+      updatedAt: new Date().toISOString()
+    };
+
+    const { data, error } = await supabase.from('defects').update(sanitizedUpdates).eq('id', id).select().single();
     if (error) {
       console.error('Error updating defect:', error);
       alert('Failed to update defect: ' + error.message);
     }
-    if (data) setDefects(prev => prev.map(d => d.id === id ? data : d));
+    if (data) {
+      setDefects(prev => prev.map(d => d.id === id ? data : d));
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'DEFECT_UPDATED',
+          category: 'data_mutation',
+          severity: 'info',
+          resourceType: 'defect',
+          resourceId: id,
+          details: { updatedFields: Object.keys(updates), status: data.status, severity: data.severity }
+        });
+      }
+    }
   };
 
   const deleteDefect = async (id: string) => {
+    const targetDefect = defects.find(d => d.id === id);
     await supabase.from('defects').delete().eq('id', id);
     setDefects(prev => prev.filter(d => d.id !== id));
+    if (user) {
+      logSecurityEvent({
+        actorId: user.id,
+        actorEmail: user.email || 'user',
+        action: 'DEFECT_DELETED',
+        category: 'data_mutation',
+        severity: 'warn',
+        resourceType: 'defect',
+        resourceId: id,
+        details: { displayId: targetDefect?.displayId, title: targetDefect?.title }
+      });
+    }
   };
 
   return (

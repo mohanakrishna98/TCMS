@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Folder, Rocket, Plus, Edit2, Trash2, XCircle, Archive, ArchiveRestore, ChevronDown, ChevronRight } from 'lucide-react';
@@ -7,6 +8,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { Project, Release } from '../types';
 
 export default function Projects() {
+  const navigate = useNavigate();
   const { projects, releases, addProject, updateProject, deleteProject, addRelease, updateRelease, deleteRelease } = useQA();
   const { teams, activeTeam } = useWorkspace();
   const { settings, updateSettings } = useSettings();
@@ -234,9 +236,13 @@ export default function Projects() {
                                 <ul className="space-y-1">
                                   {projectReleases.map(release => (
                                     <li key={release.id} className="flex justify-between items-center p-1.5 hover:bg-white rounded-md border border-transparent hover:border-slate-200 transition-colors group/release">
-                                      <div className="flex items-center min-w-0">
-                                        <Rocket size={12} className="text-slate-400 flex-shrink-0 mr-1.5" />
-                                        <span className="font-medium text-slate-700 text-sm truncate">{release.name}</span>
+                                      <div 
+                                        className="flex items-center min-w-0 cursor-pointer flex-1 mr-2"
+                                        onClick={() => navigate(`/${release.id}/planning`)}
+                                        title={`Open ${release.name} Planning Dashboard`}
+                                      >
+                                        <Rocket size={12} className="text-slate-400 group-hover/release:text-blue-500 flex-shrink-0 mr-1.5 transition-colors" />
+                                        <span className="font-medium text-slate-700 group-hover/release:text-blue-600 text-sm truncate transition-colors">{release.name}</span>
                                         <span className={`ml-1.5 px-1 py-0.5 text-[9px] font-semibold uppercase rounded flex-shrink-0 ${
                                           release.status === 'Active' ? 'bg-green-100 text-green-700' :
                                           release.status === 'Planning' ? 'bg-blue-100 text-blue-700' :

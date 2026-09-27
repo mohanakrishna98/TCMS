@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -25,6 +25,7 @@ export default function Dashboard() {
   const { teams } = useWorkspace();
   const { releaseId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { profile } = useAuth();
   
   const canViewTestCases = profile?.permissions?.viewTestCases !== false;
@@ -38,22 +39,17 @@ export default function Dashboard() {
   const [isEditingPlan, setIsEditingPlan] = useState(false);
   const [planText, setPlanText] = useState('');
 
-  // Synchronize initial selection if navigating directly to a release URL
+  const isReleaseView = Boolean(releaseId);
+
+  // When on the Main Dashboard, guarantee it always defaults to all workspaces,
+  // projects, and releases whenever moving to or from different screens.
   useEffect(() => {
-    if (releaseId) {
-      const rel = releases.find(r => r.id === releaseId);
-      if (rel) {
-        setSelectedReleaseId(rel.id);
-        setSelectedProjectId(rel.projectId);
-        const proj = projects.find(p => p.id === rel.projectId);
-        if (proj?.teamId) {
-          setSelectedWorkspaceId(proj.teamId);
-        } else if (proj) {
-          setSelectedWorkspaceId('unassigned');
-        }
-      }
+    if (!releaseId) {
+      setSelectedWorkspaceId('all');
+      setSelectedProjectId('all');
+      setSelectedReleaseId('all');
     }
-  }, [releaseId, releases, projects]);
+  }, [releaseId, location.pathname, location.key]);
 
   // Available Workspaces (non-archived)
   const availableWorkspaces = useMemo(() => {
@@ -157,38 +153,63 @@ export default function Dashboard() {
     setSelectedReleaseId('all');
   };
 
-  const isFiltered = selectedWorkspaceId !== 'all' || selectedProjectId !== 'all' || selectedReleaseId !== 'all';
+  const isFiltered = !isReleaseView && (selectedWorkspaceId !== 'all' || selectedProjectId !== 'all' || selectedReleaseId !== 'all');
 
   // Calculate in-scope releases
   const inScopeReleaseIds = useMemo(() => {
+    if (isReleaseView && releaseId) {
+      return new Set([releaseId]);
+    }
     if (selectedReleaseId !== 'all') {
       return new Set([selectedReleaseId]);
     }
     return new Set(availableReleases.map(r => r.id));
-  }, [selectedReleaseId, availableReleases]);
+  }, [isReleaseView, releaseId, selectedReleaseId, availableReleases]);
 
   // Filter test cases & defects according to the in-scope releases
   const activeTestCases = useMemo(() => {
+    if (isReleaseView && releaseId) {
+      return testCases.filter(tc => tc.releaseId === releaseId);
+    }
     if (selectedWorkspaceId === 'all' && selectedProjectId === 'all' && selectedReleaseId === 'all') {
       // By default show all test cases matching non-archived projects/releases
       const nonArchivedRelIds = new Set(releases.filter(r => !r.isArchived).map(r => r.id));
       return testCases.filter(tc => nonArchivedRelIds.has(tc.releaseId));
     }
     return testCases.filter(tc => inScopeReleaseIds.has(tc.releaseId));
-  }, [testCases, releases, selectedWorkspaceId, selectedProjectId, selectedReleaseId, inScopeReleaseIds]);
+  }, [isReleaseView, releaseId, testCases, releases, selectedWorkspaceId, selectedProjectId, selectedReleaseId, inScopeReleaseIds]);
 
   const activeDefects = useMemo(() => {
+    if (isReleaseView && releaseId) {
+      return defects.filter(d => d.releaseId === releaseId);
+    }
     if (selectedWorkspaceId === 'all' && selectedProjectId === 'all' && selectedReleaseId === 'all') {
       const nonArchivedRelIds = new Set(releases.filter(r => !r.isArchived).map(r => r.id));
       return defects.filter(d => nonArchivedRelIds.has(d.releaseId));
     }
     return defects.filter(d => inScopeReleaseIds.has(d.releaseId));
-  }, [defects, releases, selectedWorkspaceId, selectedProjectId, selectedReleaseId, inScopeReleaseIds]);
+  }, [isReleaseView, releaseId, defects, releases, selectedWorkspaceId, selectedProjectId, selectedReleaseId, inScopeReleaseIds]);
 
-  // Current release document (only if single release is explicitly filtered or in URL)
-  const currentRelease = selectedReleaseId !== 'all' 
-    ? releases.find(r => r.id === selectedReleaseId) 
-    : null;
+  // Current release document
+  const currentRelease = useMemo(() => {
+    if (isReleaseView && releaseId) {
+      return releases.find(r => r.id === releaseId) || null;
+    }
+    if (selectedReleaseId !== 'all') {
+      return releases.find(r => r.id === selectedReleaseId) || null;
+    }
+    return null;
+  }, [isReleaseView, releaseId, selectedReleaseId, releases]);
+
+  const currentProject = useMemo(() => {
+    if (!currentRelease) return null;
+    return projects.find(p => p.id === currentRelease.projectId) || null;
+  }, [currentRelease, projects]);
+
+  const currentWorkspace = useMemo(() => {
+    if (!currentProject?.teamId) return null;
+    return (teams || []).find(t => t.id === currentProject.teamId) || null;
+  }, [currentProject, teams]);
 
   // Sync plan text when release changes
   useEffect(() => {
@@ -204,7 +225,7 @@ export default function Dashboard() {
     }
   };
 
-  // Header display info
+  // Header display info for global dashboard
   const headerInfo = useMemo(() => {
     if (selectedReleaseId !== 'all') {
       const rel = releases.find(r => r.id === selectedReleaseId);
@@ -281,183 +302,246 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Title & Filter Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 id="dashboard-title" className="text-2xl font-bold text-slate-800">
-            {headerInfo.title}
-          </h1>
-          <p id="dashboard-subtitle" className="text-sm text-slate-500 mt-1">
-            {headerInfo.subtitle}
-          </p>
-        </div>
-
-        {isFiltered && (
-          <button
-            id="reset-dashboard-filters-btn"
-            onClick={handleResetFilters}
-            className="inline-flex items-center gap-1.5 self-start md:self-auto px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-sm transition-colors"
-          >
-            <RotateCcw size={14} />
-            Reset to All
-          </button>
-        )}
-      </div>
-
-      {/* Filter Control Bar */}
-      <div id="dashboard-filter-bar" className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <SlidersHorizontal size={14} className="text-blue-500" />
-            <span>Dashboard Scope Filters</span>
+      {/* Header: Dedicated Release Planning Header or Global Dashboard Header */}
+      {isReleaseView ? (
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2 border-b border-slate-200">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200/80 flex items-center gap-1.5">
+                <Rocket size={12} />
+                Test Planning
+              </span>
+              {currentProject && (
+                <span className="text-xs font-medium text-slate-600 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md">
+                  <Folder size={12} className="text-slate-500" />
+                  <span>Project: <strong className="text-slate-800">{currentProject.name}</strong></span>
+                </span>
+              )}
+              {currentWorkspace && (
+                <span className="text-xs font-medium text-slate-600 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md">
+                  <Layers size={12} className="text-slate-500" />
+                  <span>Workspace: <strong className="text-slate-800">{currentWorkspace.name}</strong></span>
+                </span>
+              )}
+              {currentRelease && (
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
+                  currentRelease.status === 'Active' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                  currentRelease.status === 'Planning' ? 'bg-blue-100 text-blue-800 border border-blue-200' :
+                  'bg-slate-200 text-slate-700 border border-slate-300'
+                }`}>
+                  {currentRelease.status}
+                </span>
+              )}
+            </div>
+            <h1 id="release-dashboard-title" className="text-2xl font-bold text-slate-900 tracking-tight">
+              {currentRelease?.name || 'Release Planning'}
+            </h1>
+            <p id="release-dashboard-subtitle" className="text-sm text-slate-500 mt-0.5">
+              Dedicated testing metrics, test plan documentation, and live defect tracking for this release.
+            </p>
           </div>
 
-          <div className="text-xs text-slate-400">
-            Showing <span className="font-semibold text-slate-700">{totalCases}</span> test cases across <span className="font-semibold text-slate-700">{inScopeReleaseIds.size}</span> release{inScopeReleaseIds.size === 1 ? '' : 's'}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {/* Workspace Filter */}
-          <div className="relative">
-            <label htmlFor="workspace-filter-select" className="block text-xs font-medium text-slate-600 mb-1">
-              Workspace
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <Layers size={15} />
-              </div>
-              <select
-                id="workspace-filter-select"
-                value={selectedWorkspaceId}
-                onChange={(e) => handleWorkspaceChange(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm text-slate-800 font-medium transition-colors cursor-pointer appearance-none"
+          <div className="flex items-center gap-2 self-start md:self-auto">
+            {canViewTestCases && (
+              <button
+                onClick={() => navigate(`/${releaseId}/cases`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-2xs hover:border-slate-300 transition-colors cursor-pointer"
               >
-                <option value="all">All Workspaces ({availableWorkspaces.length + (hasUnassignedProjects ? 1 : 0)})</option>
-                {availableWorkspaces.map(w => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-                {hasUnassignedProjects && (
-                  <option value="unassigned">Unassigned Projects</option>
+                <ListTodo size={14} className="text-blue-600" />
+                <span>Test Cases ({totalCases})</span>
+              </button>
+            )}
+            {canViewDefects && (
+              <button
+                onClick={() => navigate(`/${releaseId}/defects`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-2xs hover:border-slate-300 transition-colors cursor-pointer"
+              >
+                <ShieldAlert size={14} className="text-red-500" />
+                <span>Defects ({openDefects})</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+              <h1 id="dashboard-title" className="text-2xl font-bold text-slate-800">
+                {headerInfo.title}
+              </h1>
+              <p id="dashboard-subtitle" className="text-sm text-slate-500 mt-1">
+                {headerInfo.subtitle}
+              </p>
+            </div>
+
+            {isFiltered && (
+              <button
+                id="reset-dashboard-filters-btn"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1.5 self-start md:self-auto px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-sm transition-colors cursor-pointer"
+              >
+                <RotateCcw size={14} />
+                Reset to All
+              </button>
+            )}
+          </div>
+
+          {/* Filter Control Bar (Only on global Dashboard page) */}
+          <div id="dashboard-filter-bar" className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <SlidersHorizontal size={14} className="text-blue-500" />
+                <span>Dashboard Scope Filters</span>
+              </div>
+
+              <div className="text-xs text-slate-400">
+                Showing <span className="font-semibold text-slate-700">{totalCases}</span> test cases across <span className="font-semibold text-slate-700">{inScopeReleaseIds.size}</span> release{inScopeReleaseIds.size === 1 ? '' : 's'}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Workspace Filter */}
+              <div className="relative">
+                <label htmlFor="workspace-filter-select" className="block text-xs font-medium text-slate-600 mb-1">
+                  Workspace
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Layers size={15} />
+                  </div>
+                  <select
+                    id="workspace-filter-select"
+                    value={selectedWorkspaceId}
+                    onChange={(e) => handleWorkspaceChange(e.target.value)}
+                    className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm text-slate-800 font-medium transition-colors cursor-pointer appearance-none"
+                  >
+                    <option value="all">All Workspaces ({availableWorkspaces.length + (hasUnassignedProjects ? 1 : 0)})</option>
+                    {availableWorkspaces.map(w => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                    {hasUnassignedProjects && (
+                      <option value="unassigned">Unassigned Projects</option>
+                    )}
+                  </select>
+                  <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
+                    <ChevronRight size={14} className="rotate-90" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Project Filter */}
+              <div className="relative">
+                <label htmlFor="project-filter-select" className="block text-xs font-medium text-slate-600 mb-1">
+                  Project
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Folder size={15} />
+                  </div>
+                  <select
+                    id="project-filter-select"
+                    value={selectedProjectId}
+                    onChange={(e) => handleProjectChange(e.target.value)}
+                    className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm text-slate-800 font-medium transition-colors cursor-pointer appearance-none"
+                  >
+                    <option value="all">All Projects ({availableProjects.length})</option>
+                    {availableProjects.map(p => {
+                      const wsName = p.teamId ? workspaceMap.get(p.teamId) : 'Unassigned';
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} {selectedWorkspaceId === 'all' && wsName ? `(${wsName})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
+                    <ChevronRight size={14} className="rotate-90" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Release Filter */}
+              <div className="relative">
+                <label htmlFor="release-filter-select" className="block text-xs font-medium text-slate-600 mb-1">
+                  Release
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Rocket size={15} />
+                  </div>
+                  <select
+                    id="release-filter-select"
+                    value={selectedReleaseId}
+                    onChange={(e) => handleReleaseChange(e.target.value)}
+                    className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm text-slate-800 font-medium transition-colors cursor-pointer appearance-none"
+                  >
+                    <option value="all">All Releases ({availableReleases.length})</option>
+                    {availableReleases.map(r => {
+                      const pName = projectMap.get(r.projectId);
+                      return (
+                        <option key={r.id} value={r.id}>
+                          {r.name} {selectedProjectId === 'all' && pName ? `• ${pName}` : ''} [{r.status}]
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
+                    <ChevronRight size={14} className="rotate-90" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Active Filter Badges */}
+            {isFiltered && (
+              <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
+                <span className="text-slate-400 font-medium">Active Filters:</span>
+                {selectedWorkspaceId !== 'all' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium border border-blue-100">
+                    Workspace: {selectedWorkspaceId === 'unassigned' ? 'Unassigned' : (teams.find(t => t.id === selectedWorkspaceId)?.name || selectedWorkspaceId)}
+                    <button
+                      type="button"
+                      onClick={() => handleWorkspaceChange('all')}
+                      className="hover:text-blue-900 ml-1 cursor-pointer"
+                      title="Remove workspace filter"
+                    >
+                      ×
+                    </button>
+                  </span>
                 )}
-              </select>
-              <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
-                <ChevronRight size={14} className="rotate-90" />
+                {selectedProjectId !== 'all' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
+                    Project: {projects.find(p => p.id === selectedProjectId)?.name || selectedProjectId}
+                    <button
+                      type="button"
+                      onClick={() => handleProjectChange('all')}
+                      className="hover:text-indigo-900 ml-1 cursor-pointer"
+                      title="Remove project filter"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
+                {selectedReleaseId !== 'all' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-purple-50 text-purple-700 font-medium border border-purple-100">
+                    Release: {releases.find(r => r.id === selectedReleaseId)?.name || selectedReleaseId}
+                    <button
+                      type="button"
+                      onClick={() => handleReleaseChange('all')}
+                      className="hover:text-purple-900 ml-1 cursor-pointer"
+                      title="Remove release filter"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
               </div>
-            </div>
-          </div>
-
-          {/* Project Filter */}
-          <div className="relative">
-            <label htmlFor="project-filter-select" className="block text-xs font-medium text-slate-600 mb-1">
-              Project
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <Folder size={15} />
-              </div>
-              <select
-                id="project-filter-select"
-                value={selectedProjectId}
-                onChange={(e) => handleProjectChange(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm text-slate-800 font-medium transition-colors cursor-pointer appearance-none"
-              >
-                <option value="all">All Projects ({availableProjects.length})</option>
-                {availableProjects.map(p => {
-                  const wsName = p.teamId ? workspaceMap.get(p.teamId) : 'Unassigned';
-                  return (
-                    <option key={p.id} value={p.id}>
-                      {p.name} {selectedWorkspaceId === 'all' && wsName ? `(${wsName})` : ''}
-                    </option>
-                  );
-                })}
-              </select>
-              <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
-                <ChevronRight size={14} className="rotate-90" />
-              </div>
-            </div>
-          </div>
-
-          {/* Release Filter */}
-          <div className="relative">
-            <label htmlFor="release-filter-select" className="block text-xs font-medium text-slate-600 mb-1">
-              Release
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                <Rocket size={15} />
-              </div>
-              <select
-                id="release-filter-select"
-                value={selectedReleaseId}
-                onChange={(e) => handleReleaseChange(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-sm text-slate-800 font-medium transition-colors cursor-pointer appearance-none"
-              >
-                <option value="all">All Releases ({availableReleases.length})</option>
-                {availableReleases.map(r => {
-                  const pName = projectMap.get(r.projectId);
-                  return (
-                    <option key={r.id} value={r.id}>
-                      {r.name} {selectedProjectId === 'all' && pName ? `• ${pName}` : ''} [{r.status}]
-                    </option>
-                  );
-                })}
-              </select>
-              <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
-                <ChevronRight size={14} className="rotate-90" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Active Filter Badges */}
-        {isFiltered && (
-          <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
-            <span className="text-slate-400 font-medium">Active Filters:</span>
-            {selectedWorkspaceId !== 'all' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium border border-blue-100">
-                Workspace: {selectedWorkspaceId === 'unassigned' ? 'Unassigned' : (teams.find(t => t.id === selectedWorkspaceId)?.name || selectedWorkspaceId)}
-                <button
-                  type="button"
-                  onClick={() => handleWorkspaceChange('all')}
-                  className="hover:text-blue-900 ml-1"
-                  title="Remove workspace filter"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-            {selectedProjectId !== 'all' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
-                Project: {projects.find(p => p.id === selectedProjectId)?.name || selectedProjectId}
-                <button
-                  type="button"
-                  onClick={() => handleProjectChange('all')}
-                  className="hover:text-indigo-900 ml-1"
-                  title="Remove project filter"
-                >
-                  ×
-                </button>
-              </span>
-            )}
-            {selectedReleaseId !== 'all' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-purple-50 text-purple-700 font-medium border border-purple-100">
-                Release: {releases.find(r => r.id === selectedReleaseId)?.name || selectedReleaseId}
-                <button
-                  type="button"
-                  onClick={() => handleReleaseChange('all')}
-                  className="hover:text-purple-900 ml-1"
-                  title="Remove release filter"
-                >
-                  ×
-                </button>
-              </span>
             )}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -470,7 +554,7 @@ export default function Dashboard() {
               </div>
               <div className="text-3xl font-extrabold text-slate-800">{totalCases}</div>
               <div className="text-xs text-slate-500 mt-2">
-                {selectedReleaseId !== 'all' ? 'In this release' : selectedProjectId !== 'all' ? 'Across all project releases' : 'Across filtered scope'}
+                {isReleaseView || selectedReleaseId !== 'all' ? 'In this release' : selectedProjectId !== 'all' ? 'Across all project releases' : 'Across filtered scope'}
               </div>
             </div>
             
@@ -529,7 +613,7 @@ export default function Dashboard() {
               <button 
                 id="edit-test-plan-btn"
                 onClick={() => setIsEditingPlan(true)}
-                className="text-sm text-blue-600 hover:text-blue-700 font-semibold px-3 py-1 rounded hover:bg-blue-50 transition-colors"
+                className="text-sm text-blue-600 hover:text-blue-700 font-semibold px-3 py-1 rounded hover:bg-blue-50 transition-colors cursor-pointer"
               >
                 Edit Plan
               </button>
@@ -538,14 +622,14 @@ export default function Dashboard() {
                 <button 
                   id="cancel-test-plan-btn"
                   onClick={() => setIsEditingPlan(false)}
-                  className="text-sm text-slate-500 hover:text-slate-700 font-medium px-3 py-1"
+                  className="text-sm text-slate-500 hover:text-slate-700 font-medium px-3 py-1 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button 
                   id="save-test-plan-btn"
                   onClick={handleSavePlan}
-                  className="text-sm bg-blue-600 text-white hover:bg-blue-700 px-3 py-1 rounded-md font-medium shadow-sm transition-colors"
+                  className="text-sm bg-blue-600 text-white hover:bg-blue-700 px-3 py-1 rounded-md font-medium shadow-sm transition-colors cursor-pointer"
                 >
                   Save Plan
                 </button>
@@ -605,7 +689,7 @@ export default function Dashboard() {
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-                  No test data available for selected filter scope
+                  {isReleaseView ? 'No test cases created yet for this release' : 'No test data available for selected filter scope'}
                 </div>
               )}
             </div>
@@ -631,7 +715,7 @@ export default function Dashboard() {
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-                  No active defects for selected filter scope
+                  {isReleaseView ? 'No active defects logged for this release' : 'No active defects for selected filter scope'}
                 </div>
               )}
             </div>
@@ -639,13 +723,13 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Releases in Scope Table (Displayed when viewing all or multi-release scopes) */}
-      {selectedReleaseId === 'all' && availableReleases.length > 0 && (
+      {/* Releases in Scope Table (Displayed ONLY on global Dashboard when viewing all releases) */}
+      {!isReleaseView && selectedReleaseId === 'all' && availableReleases.length > 0 && (
         <div id="releases-in-scope-table" className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="font-semibold text-slate-800">Releases in Current Scope</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Click any release to drill down directly</p>
+              <p className="text-xs text-slate-500 mt-0.5">Click any release to open its dedicated planning dashboard</p>
             </div>
             <span className="text-xs bg-slate-100 text-slate-600 font-semibold px-2.5 py-1 rounded-full">
               {availableReleases.length} Release{availableReleases.length === 1 ? '' : 's'}
@@ -677,7 +761,7 @@ export default function Dashboard() {
                     <tr 
                       key={rel.id} 
                       className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
-                      onClick={() => handleReleaseChange(rel.id)}
+                      onClick={() => navigate(`/${rel.id}/planning`)}
                     >
                       <td className="py-3 px-4 font-semibold text-slate-800 flex items-center gap-2">
                         <Rocket size={15} className="text-blue-500 flex-shrink-0" />
@@ -721,11 +805,11 @@ export default function Dashboard() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleReleaseChange(rel.id);
+                            navigate(`/${rel.id}/planning`);
                           }}
-                          className="text-xs text-blue-600 group-hover:text-blue-700 font-semibold inline-flex items-center gap-1 hover:underline"
+                          className="text-xs text-blue-600 group-hover:text-blue-700 font-semibold inline-flex items-center gap-1 hover:underline cursor-pointer"
                         >
-                          Filter to Release
+                          Open Planning
                           <ChevronRight size={13} />
                         </button>
                       </td>

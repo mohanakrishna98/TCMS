@@ -69,8 +69,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ]);
       }
 
-    } catch (err) {
-      console.error('Error fetching settings/roles:', err);
+    } catch (err: any) {
+      if (err?.message?.includes('Failed to fetch') || String(err).includes('Failed to fetch')) {
+        console.warn('Network issue fetching settings/roles (using default cache):', err?.message);
+      } else {
+        console.warn('Issue fetching settings/roles:', err);
+      }
     } finally {
       setLoading(false);
     }

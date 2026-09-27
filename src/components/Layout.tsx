@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { NavLink, Outlet, useParams, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users } from 'lucide-react';
+import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, BookOpen } from 'lucide-react';
 import { useQA } from '../context/QAContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -111,7 +111,7 @@ export default function Layout() {
           style={{ marginRight: '-1px' }}
           onMouseDown={startResizing}
         />
-        <div className="flex items-center text-white font-extrabold text-xl mb-8 px-2 cursor-pointer" onClick={() => navigate('/')}>
+        <div className="flex items-center text-white font-extrabold text-xl mb-8 px-2 cursor-pointer" onClick={() => navigate('/dashboard')}>
           <div className="w-6 h-6 bg-blue-500 rounded mr-3 flex items-center justify-center">
             <Beaker className="text-white" size={18} />
           </div>
@@ -121,8 +121,7 @@ export default function Layout() {
         <nav className="flex-1 overflow-y-auto">
           <div className="mb-6 space-y-1">
             <NavLink
-              to="/"
-              end
+              to="/dashboard"
               className={({ isActive }) =>
                 `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-base ${
                   isActive
@@ -133,6 +132,19 @@ export default function Layout() {
             >
               <LayoutDashboard size={20} className="mr-2" />
               Dashboard
+            </NavLink>
+            <NavLink
+              to="/workspace"
+              className={({ isActive }) =>
+                `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-base ${
+                  isActive
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`
+              }
+            >
+              <Briefcase size={20} className="mr-2" />
+              Workspace
             </NavLink>
             <NavLink
               to="/projects"
@@ -148,7 +160,7 @@ export default function Layout() {
               Projects
             </NavLink>
             <NavLink
-              to="/team"
+              to="/compliance"
               className={({ isActive }) =>
                 `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-base ${
                   isActive
@@ -157,8 +169,8 @@ export default function Layout() {
                 }`
               }
             >
-              <Users size={20} className="mr-2" />
-              Team
+              <ShieldCheck size={20} className="mr-2 text-emerald-400" />
+              Compliance
             </NavLink>
           </div>
 
@@ -251,6 +263,16 @@ export default function Layout() {
               Settings
             </NavLink>
           )}
+          <NavLink
+            to="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center text-sm transition-colors w-full px-4 py-2.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 mt-1"
+            title="Open Platform Guide & Steps"
+          >
+            <BookOpen size={18} className="mr-3 text-blue-400" />
+            Platform Guide &amp; Steps
+          </NavLink>
           <div className="flex items-center justify-between px-4 py-3 mt-2">
             {isProfileHidden ? (
               <div className="flex items-center flex-1 overflow-hidden">

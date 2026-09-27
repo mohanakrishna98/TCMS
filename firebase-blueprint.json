@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and compliance audit event trail for SOC 2 and ISO 27001 evidence",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique audit record ID",
+          "maxLength": 128
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 timestamp when the security event occurred"
+        },
+        "actorId": {
+          "type": "string",
+          "description": "User UID who initiated the operation",
+          "maxLength": 128
+        },
+        "actorEmail": {
+          "type": "string",
+          "description": "Email address of the actor",
+          "maxLength": 255
+        },
+        "actorRole": {
+          "type": "string",
+          "description": "Role of the actor at the time of the event",
+          "maxLength": 64
+        },
+        "action": {
+          "type": "string",
+          "description": "Specific action identifier (e.g. AUTH_LOGIN, TESTCASE_CREATE, ROLE_CHANGED)",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["authentication", "access_control", "data_mutation", "compliance", "security_policy"],
+          "description": "High-level classification for compliance categorization"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warn", "critical"],
+          "description": "Risk impact level of the event"
+        },
+        "resourceType": {
+          "type": "string",
+          "description": "The category of target resource affected",
+          "maxLength": 64
+        },
+        "resourceId": {
+          "type": "string",
+          "description": "Identifier of the resource affected",
+          "maxLength": 128
+        },
+        "details": {
+          "type": "string",
+          "description": "Serialized JSON or summary of changed values and metadata",
+          "maxLength": 10000
+        },
+        "userAgent": {
+          "type": "string",
+          "description": "User agent signature of the client device",
+          "maxLength": 512
+        }
+      },
+      "required": ["id", "timestamp", "actorId", "action", "category", "severity"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Security profile for platform users",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "User ID matching request auth UID",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified user email",
+          "maxLength": 255
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of user",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Assigned role",
+          "maxLength": 50
+        }
+      },
+      "required": ["uid", "email"]
+    },
+    "ComplianceBenchmark": {
+      "title": "ComplianceBenchmark",
+      "description": "Security standards benchmark configuration and compliance audit status",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Standard identifier (e.g. soc2, iso27001, gdpr, owasp)",
+          "maxLength": 64
+        },
+        "standardName": {
+          "type": "string",
+          "description": "Name of the international standard",
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["implemented", "in_progress", "external_audit_ready"],
+          "description": "Current readiness status"
+        },
+        "lastAuditTimestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of most recent verification"
+        }
+      },
+      "required": ["id", "standardName", "status"]
+    }
+  },
+  "firestore": {
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Immutable security audit log events for compliance auditing"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Platform user profiles and security roles"
+    },
+    "/compliance_benchmarks/{benchmarkId}": {
+      "schema": "ComplianceBenchmark",
+      "description": "Tracks international security framework compliance posture"
+    }
+  }
+}

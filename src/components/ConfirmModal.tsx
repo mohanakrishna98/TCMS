@@ -9,6 +9,7 @@ interface ConfirmModalProps {
   cancelText?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  variant?: 'danger' | 'primary';
 }
 
 export default function ConfirmModal({ 
@@ -18,7 +19,8 @@ export default function ConfirmModal({
   confirmText = 'Confirm', 
   cancelText = 'Cancel', 
   onConfirm, 
-  onCancel 
+  onCancel,
+  variant = 'danger'
 }: ConfirmModalProps) {
   if (!isOpen) return null;
 
@@ -26,7 +28,7 @@ export default function ConfirmModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
       <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-slate-50">
-          <div className="flex items-center space-x-2 text-red-600">
+          <div className={`flex items-center space-x-2 ${variant === 'danger' ? 'text-red-600' : 'text-blue-600'}`}>
             <AlertTriangle size={20} />
             <h3 className="font-semibold text-lg">{title}</h3>
           </div>
@@ -48,7 +50,9 @@ export default function ConfirmModal({
             onClick={() => {
               onConfirm();
             }} 
-            className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors"
+            className={`px-4 py-2 text-sm font-medium text-white rounded-md transition-colors ${
+              variant === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
+            }`}
           >
             {confirmText}
           </button>
