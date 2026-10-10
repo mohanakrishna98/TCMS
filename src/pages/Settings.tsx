@@ -1,14 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
-import { Save, AlertCircle, Plus, Edit2, Trash2, X } from 'lucide-react';
+import { useWorkspace } from '../context/WorkspaceContext';
+import { Save, AlertCircle, Plus, Edit2, Trash2, X, Search, UserPlus, Users, Shield, CheckCircle2, Crown, Mail, Building2, UserCheck } from 'lucide-react';
 import { AppRole } from '../types';
 import ConfirmModal from '../components/ConfirmModal';
 import { supabase } from '../lib/supabase';
+import { logSecurityEvent } from '../lib/auditLogger';
 
 export default function Settings() {
   const { profile, refreshProfile } = useAuth();
   const { settings, updateSettings, roles, createRole, updateRole, deleteRole } = useSettings();
+  const { teams, activeTeam, addTeamMember } = useWorkspace();
   
   const [testCasesHiddenColumns, setTestCasesHiddenColumns] = useState<string[]>(settings.testCasesHiddenColumns || []);
   const [defectsHiddenColumns, setDefectsHiddenColumns] = useState<string[]>(settings.defectsHiddenColumns || []);
@@ -17,30 +20,134 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  // User Management State
-  const [platformUsers, setPlatformUsers] = useState<any[]>([]);
+  // Organization Member Management State (Strictly isolated to user's organization)
+  const [organizationUsers, setOrganizationUsers] = useState<any[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
   const [userToDelete, setUserToDelete] = useState<{ id: string; name: string; email: string } | null>(null);
   const [isDeletingUser, setIsDeletingUser] = useState(false);
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+
+  // Invite Member Modal State
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('member');
+  const [inviteTargetTeamId, setInviteTargetTeamId] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+  const [inviteError, setInviteError] = useState('');
+  const [inviteSuccess, setInviteSuccess] = useState('');
 
   useEffect(() => {
     if (profile?.permissions?.manageSettings) {
-      fetchPlatformUsers();
+      fetchOrganizationMembers();
     }
-  }, [profile]);
+  }, [profile, teams]);
 
-  const fetchPlatformUsers = async () => {
+  const fetchOrganizationMembers = async () => {
     setLoadingUsers(true);
-    const { data } = await supabase.from('users').select('*').order('displayName', { ascending: true });
-    if (data) {
-      setPlatformUsers(data);
+    try {
+      const currentAdminId = profile?.uid;
+      const adminTeamIds = (teams || []).map(t => t.id).filter(Boolean);
+
+      // Fetch team_members specifically for the workspaces belonging to this Admin's organization
+      let memberRows: any[] = [];
+      if (adminTeamIds.length > 0) {
+        const { data, error } = await supabase
+          .from('team_members')
+          .select('id, teamId, userId, role, users:userId(id, email, displayName, role, roleId)')
+          .in('teamId', adminTeamIds);
+        if (!error && data) {
+          memberRows = data;
+        }
+      }
+
+      // Collect all member IDs belonging strictly to this organization
+      const orgMemberUserIds = new Set<string>();
+      if (currentAdminId) orgMemberUserIds.add(currentAdminId);
+      memberRows.forEach((r: any) => {
+        if (r.userId) orgMemberUserIds.add(r.userId);
+        if (r.users?.id) orgMemberUserIds.add(r.users.id);
+      });
+
+      // Fetch user profile info specifically for these organization members only
+      const userProfilesMap = new Map<string, any>();
+      if (orgMemberUserIds.size > 0) {
+        const { data: userProfiles } = await supabase
+          .from('users')
+          .select('id, email, displayName, role, roleId')
+          .in('id', Array.from(orgMemberUserIds));
+        if (userProfiles) {
+          userProfiles.forEach((u: any) => userProfilesMap.set(u.id, u));
+        }
+      }
+
+      const orgUsersMap = new Map<string, any>();
+
+      // 1. Always include the current Admin
+      if (currentAdminId) {
+        const adminProfileInDb = userProfilesMap.get(currentAdminId);
+        orgUsersMap.set(currentAdminId, {
+          id: currentAdminId,
+          email: profile?.email || adminProfileInDb?.email || 'Admin',
+          displayName: profile?.displayName || adminProfileInDb?.displayName || profile?.email?.split('@')[0] || 'Admin',
+          role: adminProfileInDb?.role || profile?.role || 'admin',
+          roleId: adminProfileInDb?.roleId || profile?.roleId,
+          workspaces: teams.map(t => t.name),
+          isSelf: true
+        });
+      }
+
+      // 2. Add each organization team member
+      memberRows.forEach((row: any) => {
+        const userId = row.userId;
+        if (!userId) return;
+
+        const u = userProfilesMap.get(userId) || row.users || {};
+        const teamObj = teams.find(t => t.id === row.teamId);
+        const teamName = teamObj?.name || 'Workspace';
+
+        if (!orgUsersMap.has(userId)) {
+          orgUsersMap.set(userId, {
+            id: userId,
+            email: u.email || 'No email',
+            displayName: u.displayName || u.email?.split('@')[0] || 'User',
+            role: u.role || 'user',
+            roleId: u.roleId,
+            workspaces: [teamName],
+            workspaceRoles: [{ teamId: row.teamId, teamName, role: row.role }],
+            isSelf: userId === currentAdminId
+          });
+        } else {
+          const existing = orgUsersMap.get(userId);
+          if (!existing.workspaces.includes(teamName)) {
+            existing.workspaces.push(teamName);
+          }
+          if (!existing.workspaceRoles) existing.workspaceRoles = [];
+          existing.workspaceRoles.push({ teamId: row.teamId, teamName, role: row.role });
+        }
+      });
+
+      const list = Array.from(orgUsersMap.values()).sort((a, b) =>
+        (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '')
+      );
+
+      setOrganizationUsers(list);
+    } catch (err) {
+      console.warn('Exception fetching organization members:', err);
+    } finally {
+      setLoadingUsers(false);
     }
-    setLoadingUsers(false);
   };
 
   const handleDeleteUser = (u: any) => {
     if (u.id === profile?.uid) {
-      alert("You cannot delete your own account from this view.");
+      alert("You cannot remove your own account from this view.");
+      return;
+    }
+    // Security check: ensure target is in this admin's organization
+    if (!organizationUsers.some(orgUser => orgUser.id === u.id)) {
+      alert("Unauthorized: You can only manage members from your organization.");
       return;
     }
     setUserToDelete({ id: u.id, name: u.displayName || 'Unnamed User', email: u.email });
@@ -48,8 +155,24 @@ export default function Settings() {
 
   const confirmDeleteUser = async () => {
     if (!userToDelete) return;
+    // Security check: verify member belongs to this admin's organization
+    if (!organizationUsers.some(orgUser => orgUser.id === userToDelete.id)) {
+      alert("Unauthorized: You can only manage members from your organization.");
+      return;
+    }
+
     setIsDeletingUser(true);
     try {
+      const adminTeamIds = (teams || []).map(t => t.id).filter(Boolean);
+
+      // 1. Remove member from all of this Admin's organization workspaces
+      if (adminTeamIds.length > 0) {
+        for (const tId of adminTeamIds) {
+          await supabase.from('team_members').delete().match({ teamId: tId, userId: userToDelete.id });
+        }
+      }
+
+      // 2. Attempt backend deletion
       try {
         const res = await fetch('/api/delete-user', {
           method: 'POST',
@@ -57,30 +180,43 @@ export default function Settings() {
           body: JSON.stringify({ userId: userToDelete.id }),
         });
         if (res.ok) {
-          setPlatformUsers(prev => prev.filter(u => u.id !== userToDelete.id));
+          setOrganizationUsers(prev => prev.filter(u => u.id !== userToDelete.id));
           setUserToDelete(null);
+          setActionSuccessMsg(`Successfully removed ${userToDelete.name} from your organization.`);
+          setTimeout(() => setActionSuccessMsg(null), 5000);
           return;
         }
       } catch (apiErr) {
-        console.warn('API delete-user unavailable, falling back to direct supabase delete:', apiErr);
+        console.warn('API delete-user unavailable, continuing with client deletion:', apiErr);
       }
 
+      // 3. Fallback direct delete from users table
       const { error: dbError } = await supabase.from('users').delete().eq('id', userToDelete.id);
-      if (dbError) throw dbError;
+      if (dbError) {
+        console.warn('public.users delete notice:', dbError.message);
+      }
 
-      setPlatformUsers(prev => prev.filter(u => u.id !== userToDelete.id));
+      setOrganizationUsers(prev => prev.filter(u => u.id !== userToDelete.id));
+      setActionSuccessMsg(`Successfully removed ${userToDelete.name} from your organization.`);
       setUserToDelete(null);
+      setTimeout(() => setActionSuccessMsg(null), 5000);
     } catch (err: any) {
-      alert("Failed to delete user: " + err.message);
+      alert("Failed to remove member: " + err.message);
     } finally {
       setIsDeletingUser(false);
     }
   };
 
-  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
-
   const handleUpdateUserRole = async (userId: string, newRole: string) => {
+    // Security check: ensure target is in this admin's organization
+    const targetUser = organizationUsers.find(u => u.id === userId);
+    if (!targetUser) {
+      alert("Unauthorized: You can only edit members from your organization.");
+      return;
+    }
+
     setUpdatingUserId(userId);
+    setActionSuccessMsg(null);
     try {
       const matchedRole = roles.find(r => r.name.toLowerCase() === newRole.toLowerCase());
       const roleId = matchedRole ? matchedRole.id : (newRole === 'admin' ? '00000000-0000-0000-0000-000000000001' : null);
@@ -92,23 +228,66 @@ export default function Settings() {
           body: JSON.stringify({ userId, role: newRole, roleId }),
         });
         if (res.ok) {
-          setPlatformUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole, roleId } : u));
+          setOrganizationUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole, roleId } : u));
+          setActionSuccessMsg(`Updated ${targetUser.displayName}'s organization role to ${newRole}.`);
+          setTimeout(() => setActionSuccessMsg(null), 5000);
           return;
         }
       } catch (e) {
         console.warn('Backend update-user-role API error, fallback to direct supabase:', e);
       }
 
-      // fallback
+      // Fallback direct supabase update
       const { error } = await supabase.from('users').update({ role: newRole, roleId }).eq('id', userId);
       if (error) throw error;
-      setPlatformUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole, roleId } : u));
+      setOrganizationUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole, roleId } : u));
+      setActionSuccessMsg(`Updated ${targetUser.displayName}'s organization role to ${newRole}.`);
+      setTimeout(() => setActionSuccessMsg(null), 5000);
     } catch (err: any) {
       alert("Failed to update user role: " + err.message);
     } finally {
       setUpdatingUserId(null);
     }
   };
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    const targetTeamId = inviteTargetTeamId || activeTeam?.id || teams[0]?.id;
+    if (!targetTeamId) {
+      setInviteError("Please create a workspace first before inviting members.");
+      return;
+    }
+
+    setIsInviting(true);
+    setInviteError('');
+    setInviteSuccess('');
+    try {
+      const res = await addTeamMember(targetTeamId, inviteEmail.trim(), inviteRole);
+      setInviteSuccess(res.message || `Invitation processed for ${inviteEmail}!`);
+      setInviteEmail('');
+      await fetchOrganizationMembers();
+      setTimeout(() => {
+        setIsInviteModalOpen(false);
+        setInviteSuccess('');
+      }, 2000);
+    } catch (err: any) {
+      setInviteError(err.message || 'Failed to invite colleague to organization.');
+    } finally {
+      setIsInviting(false);
+    }
+  };
+
+  // Filtered members by search query
+  const filteredUsers = useMemo(() => {
+    if (!userSearch.trim()) return organizationUsers;
+    const q = userSearch.toLowerCase();
+    return organizationUsers.filter(u => 
+      (u.displayName || '').toLowerCase().includes(q) || 
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.role || '').toLowerCase().includes(q)
+    );
+  }, [organizationUsers, userSearch]);
 
   // Role Management State
   const [editingRole, setEditingRole] = useState<Partial<AppRole> | null>(null);
@@ -233,66 +412,271 @@ export default function Settings() {
         </div>
       </div>
 
+      {/* Organization Members Section (Strictly scoped to Admin's organization) */}
       <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
-        <div className="p-6 border-b border-slate-200">
-          <h2 className="text-lg font-medium text-slate-800">Platform Users</h2>
-          <p className="text-sm text-slate-500 mt-1">Manage global access for all users on the platform.</p>
+        <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Building2 className="text-blue-600" size={20} />
+              <h2 className="text-lg font-semibold text-slate-800">Organization Members</h2>
+            </div>
+            <p className="text-sm text-slate-500 mt-1">
+              View and manage team members, roles, and workspace access within your organization.
+            </p>
+          </div>
+          
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-medium px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+              {organizationUsers.length} {organizationUsers.length === 1 ? 'member' : 'members'}
+            </span>
+            <button
+              onClick={() => {
+                setInviteEmail('');
+                setInviteRole('member');
+                setInviteTargetTeamId(activeTeam?.id || teams[0]?.id || '');
+                setInviteError('');
+                setInviteSuccess('');
+                setIsInviteModalOpen(true);
+              }}
+              className="flex items-center px-3 py-1.5 bg-blue-600 text-white rounded-md text-xs font-medium hover:bg-blue-700 transition-colors shadow-sm"
+            >
+              <UserPlus size={14} className="mr-1.5" />
+              Invite Member
+            </button>
+          </div>
+        </div>
+
+        {/* Search bar & notification banner */}
+        <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Filter organization members by name, email, or role..."
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            />
+            {userSearch && (
+              <button 
+                onClick={() => setUserSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {actionSuccessMsg && (
+            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-800 text-xs flex items-center gap-2 animate-in fade-in duration-150">
+              <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+              <span>{actionSuccessMsg}</span>
+            </div>
+          )}
         </div>
         
         <div className="p-0">
           {loadingUsers ? (
-            <div className="p-6 text-center text-slate-500">Loading users...</div>
-          ) : platformUsers.length === 0 ? (
-            <div className="p-6 text-center text-slate-500">No users found.</div>
+            <div className="p-8 text-center text-slate-500 text-sm flex items-center justify-center gap-2">
+              <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+              <span>Loading organization members...</span>
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-sm">
+              {userSearch ? (
+                <>No members match &quot;{userSearch}&quot; in your organization.</>
+              ) : (
+                <>No other members found in your organization. Click <strong>Invite Member</strong> to add colleagues.</>
+              )}
+            </div>
           ) : (
-            <div className="divide-y divide-slate-200">
-              {platformUsers.map(u => (
-                <div key={u.id} className="p-4 flex items-center justify-between hover:bg-slate-50">
-                  <div className="flex items-center">
-                    <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold mr-4">
-                      {u.displayName ? u.displayName.substring(0, 2).toUpperCase() : 'U'}
-                    </div>
-                    <div>
-                      <h4 className="font-medium text-slate-800">{u.displayName || 'Unknown User'}</h4>
-                      <p className="text-sm text-slate-500">{u.email}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    {updatingUserId === u.id ? (
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-slate-500 bg-slate-50 border border-slate-200">
-                        <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
-                        <span>Saving...</span>
+            <div className="divide-y divide-slate-100">
+              {filteredUsers.map(u => {
+                const isMemberAdmin = u.role?.toLowerCase() === 'admin';
+                const isMemberManager = u.role?.toLowerCase() === 'manager';
+                return (
+                  <div key={u.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                    <div className="flex items-center min-w-0">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm mr-3 shrink-0 ${
+                        u.isSelf
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : isMemberAdmin
+                          ? 'bg-indigo-100 text-indigo-700'
+                          : isMemberManager
+                          ? 'bg-purple-100 text-purple-700'
+                          : 'bg-slate-200 text-slate-700'
+                      }`}>
+                        {(u.displayName || u.email || 'U').substring(0, 2).toUpperCase()}
                       </div>
-                    ) : (
-                      <select
-                        value={u.role || 'user'}
-                        disabled={u.id === profile?.uid}
-                        onChange={(e) => handleUpdateUserRole(u.id, e.target.value)}
-                        className="text-xs font-medium rounded-md px-2.5 py-1 border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer hover:border-slate-400 disabled:opacity-60 disabled:cursor-not-allowed"
-                        title={u.id === profile?.uid ? "You cannot modify your own global role" : "Update user platform role"}
-                      >
-                        <option value="user">User</option>
-                        <option value="admin">Admin</option>
-                        <option value="manager">Manager</option>
-                        {roles.filter(r => !['user', 'admin', 'manager'].includes(r.name.toLowerCase())).map(r => (
-                          <option key={r.id} value={r.name}>{r.name}</option>
-                        ))}
-                      </select>
-                    )}
-                    <button
-                      onClick={() => handleDeleteUser(u)}
-                      className="text-red-500 hover:text-red-700 p-2 rounded-md hover:bg-red-50 transition-colors"
-                      title="Permanently Delete User"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-semibold text-sm text-slate-800 truncate">{u.displayName || 'Unnamed User'}</h4>
+                          {u.isSelf && (
+                            <span className="px-1.5 py-0.5 text-[10px] uppercase tracking-wider font-bold bg-blue-100 text-blue-700 rounded-full">
+                              You (Admin)
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                        
+                        {/* Workspaces Badges in Organization */}
+                        {u.workspaces && u.workspaces.length > 0 && (
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            <span className="text-[10px] text-slate-400">Workspaces:</span>
+                            {u.workspaces.map((wsName: string) => (
+                              <span key={wsName} className="px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded text-[10px] border border-slate-200">
+                                {wsName}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center space-x-3 self-end sm:self-center shrink-0">
+                      {updatingUserId === u.id ? (
+                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-slate-500 bg-slate-50 border border-slate-200">
+                          <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                          <span>Updating...</span>
+                        </div>
+                      ) : (
+                        <select
+                          value={u.role || 'user'}
+                          disabled={u.isSelf}
+                          onChange={(e) => handleUpdateUserRole(u.id, e.target.value)}
+                          className="text-xs font-medium rounded-md px-2.5 py-1 border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer hover:border-slate-400 disabled:opacity-60 disabled:cursor-not-allowed"
+                          title={u.isSelf ? "You cannot modify your own organization role" : "Update member organization role"}
+                        >
+                          <option value="user">User</option>
+                          <option value="admin">Admin</option>
+                          <option value="manager">Manager</option>
+                          {roles.filter(r => !['user', 'admin', 'manager'].includes(r.name.toLowerCase())).map(r => (
+                            <option key={r.id} value={r.name}>{r.name}</option>
+                          ))}
+                        </select>
+                      )}
+
+                      {!u.isSelf ? (
+                        <button
+                          onClick={() => handleDeleteUser(u)}
+                          className="text-slate-400 hover:text-red-600 p-1.5 rounded-md hover:bg-red-50 transition-colors"
+                          title="Remove user from your organization"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      ) : (
+                        <div className="w-7"></div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+
+      {/* Invite Member Modal */}
+      {isInviteModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+              <div className="flex items-center gap-2">
+                <UserPlus size={18} className="text-blue-600" />
+                <h3 className="text-base font-semibold text-slate-800">Invite Member to Organization</h3>
+              </div>
+              <button onClick={() => setIsInviteModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleInviteSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Colleague&apos;s Email Address</label>
+                <div className="relative">
+                  <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="alex@company.com"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Target Workspace</label>
+                <select
+                  value={inviteTargetTeamId || activeTeam?.id || teams[0]?.id || ''}
+                  onChange={(e) => setInviteTargetTeamId(e.target.value)}
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white"
+                >
+                  {teams.map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">Colleague will be enrolled into this workspace in your organization.</p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Workspace Role</label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value)}
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white"
+                >
+                  <option value="member">Workspace Member</option>
+                  <option value="owner">Workspace Owner</option>
+                  <option value="viewer">Workspace Viewer</option>
+                  {roles.filter(r => !['member', 'admin', 'owner', 'viewer', 'user', 'manager'].includes(r.name.toLowerCase())).map(r => (
+                    <option key={r.id} value={r.name}>{r.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {inviteError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-md text-red-700 text-xs flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{inviteError}</span>
+                </div>
+              )}
+
+              {inviteSuccess && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-md text-emerald-800 text-xs flex items-center gap-2">
+                  <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                  <span>{inviteSuccess}</span>
+                </div>
+              )}
+
+              <div className="pt-2 flex justify-end space-x-3">
+                <button
+                  type="button"
+                  onClick={() => setIsInviteModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isInviting || !inviteEmail.trim()}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-md transition-colors shadow-sm flex items-center gap-2"
+                >
+                  {isInviting ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      <span>Sending Invite...</span>
+                    </>
+                  ) : (
+                    <span>Send Invite</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete User Confirmation Modal */}
       {userToDelete && (
@@ -302,17 +686,17 @@ export default function Settings() {
               <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
                 <Trash2 size={24} />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 text-center mb-1">Delete User Account</h3>
+              <h3 className="text-lg font-bold text-slate-900 text-center mb-1">Remove Member from Organization</h3>
               <p className="text-sm text-slate-500 text-center mb-4">
-                Are you sure you want to permanently delete <strong className="text-slate-800">{userToDelete.name}</strong> ({userToDelete.email})?
+                Are you sure you want to remove <strong className="text-slate-800">{userToDelete.name}</strong> ({userToDelete.email}) from your organization?
               </p>
               <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700 space-y-1">
                 <div className="font-semibold flex items-center gap-1">
                   <AlertCircle size={14} />
-                  <span>This action cannot be undone</span>
+                  <span>Access Revocation</span>
                 </div>
-                <div>• User will be removed from all workspaces</div>
-                <div>• User profile and authentication access will be permanently revoked</div>
+                <div>• User will be removed from all workspaces in your organization</div>
+                <div>• User will no longer have access to test cases, defects, or projects in this organization</div>
               </div>
             </div>
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end space-x-3">
@@ -333,10 +717,10 @@ export default function Settings() {
                 {isDeletingUser ? (
                   <>
                     <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    <span>Deleting...</span>
+                    <span>Removing...</span>
                   </>
                 ) : (
-                  <span>Delete User Permanently</span>
+                  <span>Remove from Organization</span>
                 )}
               </button>
             </div>

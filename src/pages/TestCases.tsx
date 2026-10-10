@@ -42,32 +42,29 @@ export default function TestCases() {
   const [stepsText, setStepsText] = useState('');
   const [modalImages, setModalImages] = useState<string[]>([]);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const fetchUsers = async () => {
-      const { data } = await supabase.from('users').select('*');
-      if (data) setTeamMembers(data);
-    };
-    fetchUsers();
-  }, []);
-
-  // Merge registered users and workspace members to provide complete assignee list
+  // Available assignees strictly scoped to the workspace / organization (preventing leak of external users)
   const availableAssignees = useMemo(() => {
     const map = new Map<string, any>();
-    teamMembers.forEach(m => {
-      const key = (m.displayName || m.email || m.id || '').toLowerCase();
-      if (key) map.set(key, m);
-    });
+    if (profile) {
+      const key = (profile.displayName || profile.email || profile.uid || '').toLowerCase();
+      if (key) {
+        map.set(key, {
+          id: profile.uid,
+          displayName: profile.displayName || profile.email?.split('@')[0] || 'You',
+          email: profile.email
+        });
+      }
+    }
     if (workspaceMembers && Array.isArray(workspaceMembers)) {
       workspaceMembers.forEach((wm: any) => {
         const u = wm.users || wm;
-        const key = (u.displayName || u.email || u.id || '').toLowerCase();
+        const key = (u.displayName || u.email || u.id || wm.userId || '').toLowerCase();
         if (key && !map.has(key)) {
           map.set(key, {
             id: u.id || wm.userId,
-            displayName: u.displayName,
+            displayName: u.displayName || u.email?.split('@')[0] || 'User',
             email: u.email
           });
         }
@@ -76,7 +73,7 @@ export default function TestCases() {
     return Array.from(map.values()).sort((a, b) => 
       (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '')
     );
-  }, [teamMembers, workspaceMembers]);
+  }, [workspaceMembers, profile]);
 
   const getSelectedAssigneeValue = (assignedTo?: string | null) => {
     if (!assignedTo) return '';
@@ -174,7 +171,7 @@ export default function TestCases() {
       'Actual Result': tc.actualResult || '',
       Status: tc.status,
       Priority: tc.priority,
-      'Assigned To': teamMembers.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
+      'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
       Comments: tc.comments || ''
     }));
     
@@ -200,7 +197,7 @@ export default function TestCases() {
       'Actual Result': tc.actualResult || '',
       Status: tc.status,
       Priority: tc.priority,
-      'Assigned To': teamMembers.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
+      'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
       Comments: tc.comments || ''
     }));
     
@@ -222,7 +219,7 @@ export default function TestCases() {
           let assigneeId = undefined;
           const assignedTo = row.AssignedTo || row['Assigned To'];
           if (assignedTo) {
-             const member = teamMembers.find((m: any) => m.email === assignedTo || m.displayName === assignedTo);
+             const member = availableAssignees.find((m: any) => m.email === assignedTo || m.displayName === assignedTo);
              if (member) assigneeId = member.id;
           }
 
