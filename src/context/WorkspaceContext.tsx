@@ -69,6 +69,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [user]);
 
+  useEffect(() => {
+    if (activeTeam?.id) {
+      fetchTeamMembers(activeTeam.id);
+    } else {
+      setTeamMembers([]);
+    }
+  }, [activeTeam?.id]);
+
   const fetchTeams = async () => {
     setLoading(true);
     setRlsError(false);
@@ -254,8 +262,33 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (cached) setTeamMembers(JSON.parse(cached));
         } catch (_) {}
       } else if (data) {
-        setTeamMembers(data);
-        localStorage.setItem(`qa_nexus_members_${teamId}`, JSON.stringify(data));
+        let enrichedData = [...data];
+        const missingUserIds = enrichedData
+          .filter(m => (!m.users || !m.users.email) && m.userId)
+          .map(m => m.userId);
+
+        if (missingUserIds.length > 0) {
+          try {
+            const { data: missingUsers } = await supabase
+              .from('users')
+              .select('id, email, displayName')
+              .in('id', missingUserIds);
+            
+            if (missingUsers && missingUsers.length > 0) {
+              const userMap = new Map(missingUsers.map((u: any) => [u.id, u]));
+              enrichedData = enrichedData.map(m => {
+                if ((!m.users || !m.users.email) && userMap.has(m.userId)) {
+                  return { ...m, users: userMap.get(m.userId) };
+                }
+                return m;
+              });
+            }
+          } catch (fetchUsersErr) {
+            console.warn("Could not fetch missing user profiles:", fetchUsersErr);
+          }
+        }
+        setTeamMembers(enrichedData);
+        localStorage.setItem(`qa_nexus_members_${teamId}`, JSON.stringify(enrichedData));
       }
     } catch (err: any) {
       console.warn("Exception fetching members:", err?.message || err);

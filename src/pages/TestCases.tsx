@@ -7,10 +7,11 @@ import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { useSettings } from '../context/SettingsContext';
 import { TestCase, Priority, TestStatus } from '../types';
-import { Plus, Search, CheckCircle2, XCircle, AlertCircle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon } from 'lucide-react';
+import { Plus, Search, CheckCircle2, XCircle, AlertCircle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon, FileSpreadsheet } from 'lucide-react';
 
 import ImageUpload from '../components/ImageUpload';
 import ResizableHeader from '../components/ResizableHeader';
+import AttachmentViewerModal from '../components/AttachmentViewerModal';
 import { supabase } from '../lib/supabase';
 
 export default function TestCases() {
@@ -44,11 +45,24 @@ export default function TestCases() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Attachment Viewer Modal State
+  const [activeViewer, setActiveViewer] = useState<{
+    isOpen: boolean;
+    title: string;
+    urls: string[];
+    initialIndex: number;
+  }>({
+    isOpen: false,
+    title: '',
+    urls: [],
+    initialIndex: 0
+  });
+
   // Available assignees strictly scoped to the workspace / organization (preventing leak of external users)
   const availableAssignees = useMemo(() => {
     const map = new Map<string, any>();
     if (profile) {
-      const key = (profile.displayName || profile.email || profile.uid || '').toLowerCase();
+      const key = (profile.uid || profile.displayName || profile.email || '').toLowerCase();
       if (key) {
         map.set(key, {
           id: profile.uid,
@@ -60,12 +74,16 @@ export default function TestCases() {
     if (workspaceMembers && Array.isArray(workspaceMembers)) {
       workspaceMembers.forEach((wm: any) => {
         const u = wm.users || wm;
-        const key = (u.displayName || u.email || u.id || wm.userId || '').toLowerCase();
+        const memberId = u.id || wm.userId || '';
+        const memberEmail = u.email || wm.email || '';
+        const memberName = u.displayName || wm.displayName || (memberEmail ? memberEmail.split('@')[0] : 'User');
+        const key = (memberId || memberEmail || memberName).toLowerCase();
+        
         if (key && !map.has(key)) {
           map.set(key, {
-            id: u.id || wm.userId,
-            displayName: u.displayName || u.email?.split('@')[0] || 'User',
-            email: u.email
+            id: memberId,
+            displayName: memberName,
+            email: memberEmail
           });
         }
       });
@@ -160,51 +178,101 @@ export default function TestCases() {
     }
     return sortOrder === 'asc' ? idA.localeCompare(idB) : idB.localeCompare(idA);
   });
+  const getTestCaseTemplateData = () => {
+    const sampleAssignee = availableAssignees[0]?.displayName || availableAssignees[0]?.email || '';
+    return [
+      {
+        'Testcase': 'Verify successful user login with valid credentials',
+        'Functionality': 'Login',
+        'Description': '1. Navigate to login page\n2. Enter registered email and password\n3. Click Sign In',
+        'Expected Result': 'User is authenticated and redirected to dashboard successfully',
+        'Actual Result': '',
+        'Status': 'Untested',
+        'Priority': 'High',
+        'Assigned To': sampleAssignee,
+        'Comments': 'Template sample row - edit or replace with your test cases'
+      },
+      {
+        'Testcase': 'Verify sidebar navigation links are functional',
+        'Functionality': 'Sidebar Menu',
+        'Description': '1. Click on Dashboard\n2. Click on Test Cases\n3. Click on Defects',
+        'Expected Result': 'Each view loads promptly without errors',
+        'Actual Result': '',
+        'Status': 'Untested',
+        'Priority': 'Medium',
+        'Assigned To': '',
+        'Comments': ''
+      }
+    ];
+  };
+
   const handleExportCSV = () => {
-    const csvData = sortedCases.map(tc => ({
-      'Display ID': tc.displayId || tc.id,
-      Suite: tc.suite,
-      Functionality: tc.functionality || '',
-      Title: tc.title,
-      Description: tc.description,
-      'Expected Result': tc.expectedResult,
-      'Actual Result': tc.actualResult || '',
-      Status: tc.status,
-      Priority: tc.priority,
-      'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
-      Comments: tc.comments || ''
-    }));
+    const isTemplate = sortedCases.length === 0;
+    const csvData = isTemplate 
+      ? getTestCaseTemplateData()
+      : sortedCases.map(tc => ({
+          'Display ID': tc.displayId || tc.id,
+          Testcase: tc.title,
+          Functionality: tc.functionality || '',
+          Description: tc.description,
+          'Expected Result': tc.expectedResult,
+          'Actual Result': tc.actualResult || '',
+          Status: tc.status,
+          Priority: tc.priority,
+          'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
+          Comments: tc.comments || ''
+        }));
     
     const csv = Papa.unparse(csvData);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `testcases_${releaseId || 'export'}.csv`);
+    const filename = isTemplate 
+      ? `testcase_template.csv` 
+      : `testcases_${releaseId || 'export'}.csv`;
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
   const handleExportExcel = () => {
-    const excelData = sortedCases.map(tc => ({
-      'Display ID': tc.displayId || tc.id,
-      Suite: tc.suite,
-      Functionality: tc.functionality || '',
-      Title: tc.title,
-      Description: tc.description,
-      'Expected Result': tc.expectedResult,
-      'Actual Result': tc.actualResult || '',
-      Status: tc.status,
-      Priority: tc.priority,
-      'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
-      Comments: tc.comments || ''
-    }));
+    const isTemplate = sortedCases.length === 0;
+    const excelData = isTemplate
+      ? getTestCaseTemplateData()
+      : sortedCases.map(tc => ({
+          'Display ID': tc.displayId || tc.id,
+          Testcase: tc.title,
+          Functionality: tc.functionality || '',
+          Description: tc.description,
+          'Expected Result': tc.expectedResult,
+          'Actual Result': tc.actualResult || '',
+          Status: tc.status,
+          Priority: tc.priority,
+          'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
+          Comments: tc.comments || ''
+        }));
     
     const worksheet = XLSX.utils.json_to_sheet(excelData);
+    worksheet['!cols'] = [
+      { wch: 18 }, // Display ID or Testcase
+      { wch: 35 }, // Testcase or Functionality
+      { wch: 20 }, // Functionality or Description
+      { wch: 32 }, // Description or Expected Result
+      { wch: 30 }, // Expected Result or Actual Result
+      { wch: 20 }, // Actual Result or Status
+      { wch: 12 }, // Status or Priority
+      { wch: 12 }, // Priority or Assigned To
+      { wch: 20 }, // Assigned To or Comments
+      { wch: 25 }, // Comments
+    ];
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'TestCases');
-    XLSX.writeFile(workbook, `testcases_${releaseId || 'export'}.xlsx`);
+    XLSX.utils.book_append_sheet(workbook, worksheet, isTemplate ? 'TestCase_Template' : 'TestCases');
+    const filename = isTemplate 
+      ? `testcase_template.xlsx` 
+      : `testcases_${releaseId || 'export'}.xlsx`;
+    XLSX.writeFile(workbook, filename);
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -214,7 +282,9 @@ export default function TestCases() {
     const processData = async (data: any[]) => {
       try {
         for (const row of data) {
-          if (!row.Title || !row.Suite) continue; 
+          const title = row.Testcase || row['Test Case'] || row.Title || row['Testcase Name'] || '';
+          if (!title) continue;
+          const suite = row.Suite || row['Test Suite'] || 'General';
           
           let assigneeId = undefined;
           const assignedTo = row.AssignedTo || row['Assigned To'];
@@ -228,10 +298,10 @@ export default function TestCases() {
           
           const newCase = {
             releaseId: releaseId,
-            suite: row.Suite,
+            suite: suite,
             functionality: row.Functionality || '',
-            title: row.Title,
-            description: row.Description || '',
+            title: title,
+            description: row.Description || row.Steps || '',
             expectedResult: row.ExpectedResult || row['Expected Result'] || '',
             actualResult: row.ActualResult || row['Actual Result'] || '',
             priority: (['Low', 'Medium', 'High'].includes(priorityVal) ? priorityVal : 'Medium') as any,
@@ -399,10 +469,18 @@ export default function TestCases() {
               <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
                 <Upload size={16} className="mr-1.5" /> Import
               </button>
-              <button onClick={handleExportCSV} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" title="Export as CSV">
+              <button 
+                onClick={handleExportCSV} 
+                className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" 
+                title={sortedCases.length === 0 ? "No test cases present: Download Test Case Template (CSV)" : "Export as CSV"}
+              >
                 <Download size={16} className="mr-1.5" /> CSV
               </button>
-              <button onClick={handleExportExcel} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" title="Export as Excel">
+              <button 
+                onClick={handleExportExcel} 
+                className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" 
+                title={sortedCases.length === 0 ? "No test cases present: Download Test Case Template (Excel)" : "Export as Excel"}
+              >
                 <Download size={16} className="mr-1.5" /> Excel
               </button>
               <div className="relative">
@@ -458,14 +536,28 @@ export default function TestCases() {
                   )}
                   {!hiddenColumns.includes('Test Case') && (
                     <td className="px-2 py-3 text-sm font-medium text-slate-800 align-top">
-                      <div className="flex flex-col space-y-1">
-                        <div className="flex items-center space-x-1">
+                        <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
                           <div className="text-base font-semibold text-slate-800 break-words">{tc.title}</div>
                           {tc.imageUrls && tc.imageUrls.length > 0 && (
-                            <ImageIcon size={14} className="text-blue-500 flex-shrink-0" title={`${tc.imageUrls.length} attachment(s)`} />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveViewer({
+                                  isOpen: true,
+                                  title: `${tc.displayId ? tc.displayId + ' - ' : ''}${tc.title}`,
+                                  urls: tc.imageUrls || [],
+                                  initialIndex: 0
+                                });
+                              }}
+                              className="inline-flex items-center space-x-1 px-1.5 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 rounded text-xs font-medium transition-colors shadow-2xs group/att cursor-pointer"
+                              title={`Click to view/download ${tc.imageUrls.length} attachment(s)`}
+                            >
+                              <ImageIcon size={13} className="text-blue-500 group-hover/att:scale-110 transition-transform flex-shrink-0" />
+                              <span className="text-[11px] font-semibold">{tc.imageUrls.length}</span>
+                            </button>
                           )}
                         </div>
-                      </div>
                     </td>
                   )}
                   {!hiddenColumns.includes('Functionality') && (
@@ -570,8 +662,38 @@ export default function TestCases() {
               ))}
               {sortedCases.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-slate-400">
-                    No test cases found.
+                  <td colSpan={10} className="px-4 py-12 text-center">
+                    <div className="flex flex-col items-center justify-center max-w-md mx-auto">
+                      <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mb-3">
+                        <FileSpreadsheet className="w-6 h-6 text-slate-400" />
+                      </div>
+                      <h3 className="text-sm font-semibold text-slate-800">No test cases found</h3>
+                      <p className="text-xs text-slate-500 mt-1 mb-4 text-center leading-relaxed">
+                        {activeCases.length === 0
+                          ? "There are no test cases present in this view yet. You can create one manually or download the template below to fill in your test case details and upload."
+                          : "No test cases match your current filters. Clear the search filters or download the template."}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExportExcel}
+                          className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md shadow-sm flex items-center gap-1.5 transition-colors"
+                          title="Download Excel test case template"
+                        >
+                          <Download size={14} className="text-emerald-600" />
+                          Download Excel Template
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportCSV}
+                          className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md shadow-sm flex items-center gap-1.5 transition-colors"
+                          title="Download CSV test case template"
+                        >
+                          <Download size={14} className="text-blue-600" />
+                          Download CSV Template
+                        </button>
+                      </div>
+                    </div>
                   </td>
                 </tr>
               )}
@@ -709,6 +831,7 @@ export default function TestCases() {
                     imageUrls={modalImages} 
                     onChange={setModalImages} 
                     folder="test_cases"
+                    itemTitle={editingCase?.title || 'Test Case Attachments'}
                   />
                 </div>
 
@@ -732,6 +855,15 @@ export default function TestCases() {
           </div>
         </div>
       )}
+
+      {/* Global Attachment Viewer for Table & Modals */}
+      <AttachmentViewerModal
+        isOpen={activeViewer.isOpen}
+        onClose={() => setActiveViewer(prev => ({ ...prev, isOpen: false }))}
+        title={activeViewer.title}
+        urls={activeViewer.urls}
+        initialIndex={activeViewer.initialIndex}
+      />
     </div>
   );
 }

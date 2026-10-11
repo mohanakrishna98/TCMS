@@ -5,13 +5,14 @@ import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Defect, DefectSeverity, DefectStatus } from '../types';
-import { Plus, Search, Bug, Edit2, Trash2, XCircle, AlertCircle, Download, Upload, Image as ImageIcon } from 'lucide-react';
+import { Plus, Search, Bug, Edit2, Trash2, XCircle, AlertCircle, Download, Upload, Image as ImageIcon, FileSpreadsheet } from 'lucide-react';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { Filter } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ImageUpload from '../components/ImageUpload';
 import ResizableHeader from '../components/ResizableHeader';
+import AttachmentViewerModal from '../components/AttachmentViewerModal';
 
 export default function Defects() {
   const { releaseId } = useParams();
@@ -42,7 +43,7 @@ export default function Defects() {
   const availableAssignees = useMemo(() => {
     const map = new Map<string, any>();
     if (profile) {
-      const key = (profile.displayName || profile.email || profile.uid || '').toLowerCase();
+      const key = (profile.uid || profile.displayName || profile.email || '').toLowerCase();
       if (key) {
         map.set(key, {
           id: profile.uid,
@@ -54,12 +55,16 @@ export default function Defects() {
     if (workspaceMembers && Array.isArray(workspaceMembers)) {
       workspaceMembers.forEach((wm: any) => {
         const u = wm.users || wm;
-        const key = (u.id || wm.userId || u.displayName || u.email || '').toLowerCase();
+        const memberId = u.id || wm.userId || '';
+        const memberEmail = u.email || wm.email || '';
+        const memberName = u.displayName || wm.displayName || (memberEmail ? memberEmail.split('@')[0] : 'User');
+        const key = (memberId || memberEmail || memberName).toLowerCase();
+        
         if (key && !map.has(key)) {
           map.set(key, {
-            id: u.id || wm.userId,
-            displayName: u.displayName || u.email?.split('@')[0] || 'User',
-            email: u.email
+            id: memberId,
+            displayName: memberName,
+            email: memberEmail
           });
         }
       });
@@ -99,6 +104,19 @@ export default function Defects() {
   const [editingDefect, setEditingDefect] = useState<Defect | null>(null);
   const [modalImages, setModalImages] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Attachment Viewer Modal State
+  const [activeViewer, setActiveViewer] = useState<{
+    isOpen: boolean;
+    title: string;
+    urls: string[];
+    initialIndex: number;
+  }>({
+    isOpen: false,
+    title: '',
+    urls: [],
+    initialIndex: 0
+  });
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
     const saved = localStorage.getItem('defectColumnWidths');
@@ -152,47 +170,92 @@ export default function Defects() {
     }
     return idA.localeCompare(idB);
   });
+  const getDefectTemplateData = () => {
+    const sampleAssignee = availableAssignees[0]?.displayName || availableAssignees[0]?.email || '';
+    return [
+      {
+        'Title': 'Login button unresponsive on mobile view',
+        'Functionality': 'Authentication',
+        'Description': 'Clicking sign in button on mobile screen width does not trigger form submit',
+        'Status': 'Open',
+        'Severity': 'Major',
+        'Priority': 'High',
+        'Assigned To': sampleAssignee,
+        'Test Case ID': ''
+      },
+      {
+        'Title': 'Broken link in user profile navigation',
+        'Functionality': 'Navigation',
+        'Description': 'Settings breadcrumb link produces 404 in breadcrumb navigation',
+        'Status': 'Open',
+        'Severity': 'Minor',
+        'Priority': 'Medium',
+        'Assigned To': '',
+        'Test Case ID': ''
+      }
+    ];
+  };
+
   const handleExportCSV = () => {
-    const csvData = sortedDefects.map(d => ({
-      'Display ID': d.displayId || d.id,
-      Title: d.title,
-      Functionality: d.functionality || '',
-      Description: d.description,
-      Status: d.status,
-      Severity: d.severity,
-      Priority: d.priority || '',
-      'Assigned To': availableAssignees.find(m => m.id === d.assignedTo)?.displayName || d.assignedTo || '',
-      'Test Case ID': d.testCaseId || ''
-    }));
+    const isTemplate = sortedDefects.length === 0;
+    const csvData = isTemplate
+      ? getDefectTemplateData()
+      : sortedDefects.map(d => ({
+          'Display ID': d.displayId || d.id,
+          Title: d.title,
+          Functionality: d.functionality || '',
+          Description: d.description,
+          Status: d.status,
+          Severity: d.severity,
+          Priority: d.priority || '',
+          'Assigned To': availableAssignees.find(m => m.id === d.assignedTo)?.displayName || d.assignedTo || '',
+          'Test Case ID': d.testCaseId || ''
+        }));
     
     const csv = Papa.unparse(csvData);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `defects_${releaseId || 'export'}.csv`);
+    const filename = isTemplate ? 'defect_template.csv' : `defects_${releaseId || 'export'}.csv`;
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
   const handleExportExcel = () => {
-    const excelData = sortedDefects.map(d => ({
-      'Display ID': d.displayId || d.id,
-      Title: d.title,
-      Functionality: d.functionality || '',
-      Description: d.description,
-      Status: d.status,
-      Severity: d.severity,
-      Priority: d.priority || '',
-      'Assigned To': availableAssignees.find(m => m.id === d.assignedTo)?.displayName || d.assignedTo || '',
-      'Test Case ID': d.testCaseId || ''
-    }));
+    const isTemplate = sortedDefects.length === 0;
+    const excelData = isTemplate
+      ? getDefectTemplateData()
+      : sortedDefects.map(d => ({
+          'Display ID': d.displayId || d.id,
+          Title: d.title,
+          Functionality: d.functionality || '',
+          Description: d.description,
+          Status: d.status,
+          Severity: d.severity,
+          Priority: d.priority || '',
+          'Assigned To': availableAssignees.find(m => m.id === d.assignedTo)?.displayName || d.assignedTo || '',
+          'Test Case ID': d.testCaseId || ''
+        }));
     
     const worksheet = XLSX.utils.json_to_sheet(excelData);
+    worksheet['!cols'] = [
+      { wch: 18 }, // Display ID or Title
+      { wch: 35 }, // Title or Functionality
+      { wch: 20 }, // Functionality or Description
+      { wch: 35 }, // Description or Status
+      { wch: 14 }, // Status or Severity
+      { wch: 14 }, // Severity or Priority
+      { wch: 14 }, // Priority or Assigned To
+      { wch: 22 }, // Assigned To or Test Case ID
+      { wch: 16 }  // Test Case ID
+    ];
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Defects');
-    XLSX.writeFile(workbook, `defects_${releaseId || 'export'}.xlsx`);
+    XLSX.utils.book_append_sheet(workbook, worksheet, isTemplate ? 'Defect_Template' : 'Defects');
+    const filename = isTemplate ? 'defect_template.xlsx' : `defects_${releaseId || 'export'}.xlsx`;
+    XLSX.writeFile(workbook, filename);
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -370,10 +433,18 @@ export default function Defects() {
               <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
                 <Upload size={16} className="mr-1.5" /> Import
               </button>
-              <button onClick={handleExportCSV} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" title="Export as CSV">
+              <button 
+                onClick={handleExportCSV} 
+                className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" 
+                title={sortedDefects.length === 0 ? "No defects present: Download Defect Template (CSV)" : "Export as CSV"}
+              >
                 <Download size={16} className="mr-1.5" /> CSV
               </button>
-              <button onClick={handleExportExcel} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" title="Export as Excel">
+              <button 
+                onClick={handleExportExcel} 
+                className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" 
+                title={sortedDefects.length === 0 ? "No defects present: Download Defect Template (Excel)" : "Export as Excel"}
+              >
                 <Download size={16} className="mr-1.5" /> Excel
               </button>
               <div className="relative">
@@ -421,10 +492,26 @@ export default function Defects() {
                   {!hiddenColumns.includes('Title & Description') && (
                     <td className="px-2 py-3 align-top">
                       <div className="flex flex-col space-y-1">
-                        <div className="flex items-center space-x-1">
-                          <div className="text-base font-semibold text-slate-800 break-words mb-1">{defect.title}</div>
+                        <div className="flex items-center space-x-1.5 flex-wrap gap-y-1 mb-1">
+                          <div className="text-base font-semibold text-slate-800 break-words">{defect.title}</div>
                           {defect.imageUrls && defect.imageUrls.length > 0 && (
-                            <ImageIcon size={14} className="text-blue-500 flex-shrink-0" title={`${defect.imageUrls.length} attachment(s)`} />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveViewer({
+                                  isOpen: true,
+                                  title: `${defect.displayId ? defect.displayId + ' - ' : ''}${defect.title}`,
+                                  urls: defect.imageUrls || [],
+                                  initialIndex: 0
+                                });
+                              }}
+                              className="inline-flex items-center space-x-1 px-1.5 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 rounded text-xs font-medium transition-colors shadow-2xs group/att cursor-pointer"
+                              title={`Click to view/download ${defect.imageUrls.length} attachment(s)`}
+                            >
+                              <ImageIcon size={13} className="text-blue-500 group-hover/att:scale-110 transition-transform flex-shrink-0" />
+                              <span className="text-[11px] font-semibold">{defect.imageUrls.length}</span>
+                            </button>
                           )}
                         </div>
                         <div className="text-sm text-slate-700 whitespace-pre-wrap break-words max-h-40 overflow-y-auto pr-2 custom-scrollbar leading-relaxed">{defect.description}</div>
@@ -508,8 +595,38 @@ export default function Defects() {
               ))}
               {sortedDefects.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                    No defects found.
+                  <td colSpan={7} className="px-4 py-12 text-center">
+                    <div className="flex flex-col items-center justify-center max-w-md mx-auto">
+                      <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mb-3">
+                        <FileSpreadsheet className="w-6 h-6 text-slate-400" />
+                      </div>
+                      <h3 className="text-sm font-semibold text-slate-800">No defects found</h3>
+                      <p className="text-xs text-slate-500 mt-1 mb-4 text-center leading-relaxed">
+                        {defects.length === 0
+                          ? "There are no defects recorded for this release yet. You can report one manually or download the template below to fill in details in Excel/CSV and import."
+                          : "No defects match your current search or filters. Clear the filters or download the template."}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExportExcel}
+                          className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md shadow-sm flex items-center gap-1.5 transition-colors"
+                          title="Download Excel defect template"
+                        >
+                          <Download size={14} className="text-emerald-600" />
+                          Download Excel Template
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportCSV}
+                          className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md shadow-sm flex items-center gap-1.5 transition-colors"
+                          title="Download CSV defect template"
+                        >
+                          <Download size={14} className="text-blue-600" />
+                          Download CSV Template
+                        </button>
+                      </div>
+                    </div>
                   </td>
                 </tr>
               )}
@@ -644,6 +761,7 @@ export default function Defects() {
                     imageUrls={modalImages} 
                     onChange={setModalImages} 
                     folder="defects"
+                    itemTitle={editingDefect?.title || 'Defect Attachments'}
                   />
                 </div>
               </div>
@@ -656,6 +774,15 @@ export default function Defects() {
           </div>
         </div>
       )}
+
+      {/* Global Attachment Viewer for Defects */}
+      <AttachmentViewerModal
+        isOpen={activeViewer.isOpen}
+        onClose={() => setActiveViewer(prev => ({ ...prev, isOpen: false }))}
+        title={activeViewer.title}
+        urls={activeViewer.urls}
+        initialIndex={activeViewer.initialIndex}
+      />
     </div>
   );
 }
