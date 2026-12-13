@@ -1,11 +1,11 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { Defect, DefectSeverity, DefectStatus } from '../types';
-import { Plus, Search, Bug, Edit2, Trash2, XCircle, AlertCircle, Download, Upload, Image as ImageIcon, FileSpreadsheet } from 'lucide-react';
+import { Defect, DefectSeverity, DefectStatus, TestCase } from '../types';
+import { Plus, Search, Bug, Edit2, Trash2, XCircle, AlertCircle, Download, Upload, Image as ImageIcon, FileSpreadsheet, CheckCircle2, RefreshCw, ArrowRight, X } from 'lucide-react';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { Filter } from 'lucide-react';
@@ -16,7 +16,7 @@ import AttachmentViewerModal from '../components/AttachmentViewerModal';
 
 export default function Defects() {
   const { releaseId } = useParams();
-  const { defects, testCases, addDefect, updateDefect, deleteDefect } = useQA();
+  const { defects, testCases, addDefect, updateDefect, deleteDefect, updateTestCase } = useQA();
   const { settings } = useSettings();
   const { profile } = useAuth();
   const { teamMembers: workspaceMembers } = useWorkspace();
@@ -117,6 +117,22 @@ export default function Defects() {
     urls: [],
     initialIndex: 0
   });
+
+  // Re-test prompt state when a defect is marked Closed or Resolved
+  const [retestPrompt, setRetestPrompt] = useState<{
+    defect: Defect;
+    testCase: TestCase;
+    defectStatus: DefectStatus;
+  } | null>(null);
+
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (toastMessage) {
+      const timer = setTimeout(() => setToastMessage(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toastMessage]);
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
     const saved = localStorage.getItem('defectColumnWidths');
@@ -338,8 +354,19 @@ export default function Defects() {
     setIsModalOpen(true);
   };
 
-
-
+  const handleDefectStatusChange = async (defect: Defect, newStatus: DefectStatus) => {
+    await updateDefect(defect.id, { status: newStatus });
+    if ((newStatus === 'Closed' || newStatus === 'Resolved') && defect.testCaseId) {
+      const linkedTc = (testCases || []).find(tc => tc.id === defect.testCaseId);
+      if (linkedTc) {
+        setRetestPrompt({
+          defect: { ...defect, status: newStatus },
+          testCase: linkedTc,
+          defectStatus: newStatus
+        });
+      }
+    }
+  };
 
   const statusColors: Record<DefectStatus, string> = {
     'Open': 'bg-blue-100 text-blue-800',
@@ -569,7 +596,7 @@ export default function Defects() {
                     <td className="px-2 py-3 whitespace-nowrap align-top text-center">
                       <select
                         value={defect.status}
-                        onChange={(e) => updateDefect(defect.id, { status: e.target.value as DefectStatus })}
+                        onChange={(e) => handleDefectStatusChange(defect, e.target.value as DefectStatus)}
                         className={`text-xs font-semibold uppercase tracking-wide rounded-full px-2.5 py-0.5 border-0 cursor-pointer focus:ring-0 ${statusColors[defect.status]}`}
                       >
                         <option value="Open" className="bg-white text-slate-800">Open</option>
@@ -667,6 +694,16 @@ export default function Defects() {
                 
                 if (editingDefect) {
                   updateDefect(editingDefect.id, payload);
+                  if ((payload.status === 'Closed' || payload.status === 'Resolved') && payload.testCaseId) {
+                    const linkedTc = (testCases || []).find(tc => tc.id === payload.testCaseId);
+                    if (linkedTc) {
+                      setRetestPrompt({
+                        defect: { ...editingDefect, ...payload, id: editingDefect.id },
+                        testCase: linkedTc,
+                        defectStatus: payload.status
+                      });
+                    }
+                  }
                 } else {
                   addDefect(payload);
                 }
@@ -783,6 +820,123 @@ export default function Defects() {
         urls={activeViewer.urls}
         initialIndex={activeViewer.initialIndex}
       />
+
+      {/* 1-Click Retest Prompt Modal on Defect Closure or Resolution */}
+      {retestPrompt && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full border border-blue-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100 flex items-start space-x-3">
+              <div className="p-2.5 bg-blue-600 text-white rounded-lg flex-shrink-0 shadow-xs">
+                <RefreshCw size={24} />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center space-x-2">
+                  <h3 className="text-lg font-bold text-slate-800">Defect {retestPrompt.defectStatus}</h3>
+                  <span className={`text-[11px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                    retestPrompt.defectStatus === 'Closed' ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {retestPrompt.defectStatus}
+                  </span>
+                </div>
+                <p className="text-sm text-slate-600 mt-1">
+                  Defect <strong className="text-slate-800">{retestPrompt.defect.displayId || retestPrompt.defect.title}</strong> was marked as {retestPrompt.defectStatus}.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Linked Test Case
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-slate-800 truncate">
+                    <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded mr-2">
+                      {retestPrompt.testCase.displayId || 'TC'}
+                    </span>
+                    {retestPrompt.testCase.title}
+                  </div>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 flex-shrink-0">
+                    Current: {retestPrompt.testCase.status}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-sm font-medium text-slate-700">
+                Would you like to move linked test case <strong>{retestPrompt.testCase.displayId || retestPrompt.testCase.title}</strong> to Ready for Re-Test or Passed?
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await updateTestCase(retestPrompt.testCase.id, { status: 'Untested' });
+                    setToastMessage(`Moved linked test case ${retestPrompt.testCase.displayId || 'TC'} to Ready for Re-Test (Untested)`);
+                    setRetestPrompt(null);
+                  }}
+                  className="p-3.5 bg-blue-50/80 hover:bg-blue-100/90 border border-blue-200 rounded-xl text-left transition-all flex flex-col justify-between group shadow-2xs hover:shadow-xs"
+                >
+                  <div className="flex items-center justify-between text-blue-700 font-bold text-sm mb-1.5">
+                    <span className="flex items-center">
+                      <RefreshCw size={15} className="mr-1.5" />
+                      Ready for Re-Test
+                    </span>
+                    <ArrowRight size={14} className="opacity-0 group-hover:opacity-100 transition-opacity transform group-hover:translate-x-0.5" />
+                  </div>
+                  <span className="text-xs text-blue-800/80 leading-relaxed">
+                    Sets status to <strong>Untested</strong> so the QA engineer can re-verify the bug fix.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await updateTestCase(retestPrompt.testCase.id, { status: 'Passed' });
+                    setToastMessage(`Moved linked test case ${retestPrompt.testCase.displayId || 'TC'} to Passed`);
+                    setRetestPrompt(null);
+                  }}
+                  className="p-3.5 bg-emerald-50/80 hover:bg-emerald-100/90 border border-emerald-200 rounded-xl text-left transition-all flex flex-col justify-between group shadow-2xs hover:shadow-xs"
+                >
+                  <div className="flex items-center justify-between text-emerald-700 font-bold text-sm mb-1.5">
+                    <span className="flex items-center">
+                      <CheckCircle2 size={15} className="mr-1.5" />
+                      Mark as Passed
+                    </span>
+                    <ArrowRight size={14} className="opacity-0 group-hover:opacity-100 transition-opacity transform group-hover:translate-x-0.5" />
+                  </div>
+                  <span className="text-xs text-emerald-800/80 leading-relaxed">
+                    Sets status directly to <strong>Passed</strong> if fix is already verified.
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setRetestPrompt(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                Keep Current Status (Dismiss)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-xl border border-slate-700 flex items-center space-x-3 animate-in slide-in-from-bottom-5 duration-200">
+          <CheckCircle2 size={18} className="text-emerald-400 flex-shrink-0" />
+          <span className="text-sm font-medium">{toastMessage}</span>
+          <button
+            onClick={() => setToastMessage(null)}
+            className="text-slate-400 hover:text-white ml-2 p-0.5 rounded transition-colors"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

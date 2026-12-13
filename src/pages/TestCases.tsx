@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -7,7 +7,7 @@ import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { useSettings } from '../context/SettingsContext';
 import { TestCase, Priority, TestStatus } from '../types';
-import { Plus, Search, CheckCircle2, XCircle, AlertCircle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon, FileSpreadsheet } from 'lucide-react';
+import { Plus, Search, CheckCircle2, XCircle, AlertCircle, AlertTriangle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon, FileSpreadsheet, X } from 'lucide-react';
 
 import ImageUpload from '../components/ImageUpload';
 import ResizableHeader from '../components/ResizableHeader';
@@ -16,7 +16,8 @@ import { supabase } from '../lib/supabase';
 
 export default function TestCases() {
   const { releaseId } = useParams();
-  const { testCases, addTestCase, updateTestCase, deleteTestCase } = useQA();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { testCases, defects, addTestCase, updateTestCase, deleteTestCase } = useQA();
   const { settings } = useSettings();
   const { profile } = useAuth();
   const { teamMembers: workspaceMembers } = useWorkspace();
@@ -37,8 +38,13 @@ export default function TestCases() {
   const [search, setSearch] = useState('');
   const [filterFunctionality, setFilterFunctionality] = useState('');
   const [filterAssignedTo, setFilterAssignedTo] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
+  const [filterStatus, setFilterStatus] = useState(() => searchParams.get('status') || '');
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    const statusParam = searchParams.get('status') || '';
+    setFilterStatus(statusParam);
+  }, [searchParams, releaseId]);
   const [editingCase, setEditingCase] = useState<TestCase | null>(null);
   const [stepsText, setStepsText] = useState('');
   const [modalImages, setModalImages] = useState<string[]>([]);
@@ -57,6 +63,23 @@ export default function TestCases() {
     urls: [],
     initialIndex: 0
   });
+
+  // Open Defect Warning State when attempting to pass a test case with open defects
+  const [openDefectsWarning, setOpenDefectsWarning] = useState<{
+    testCase: TestCase;
+    targetStatus: TestStatus;
+    modalPayload?: any;
+    openDefects: any[];
+  } | null>(null);
+
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (toastMessage) {
+      const timer = setTimeout(() => setToastMessage(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toastMessage]);
 
   // Available assignees strictly scoped to the workspace / organization (preventing leak of external users)
   const availableAssignees = useMemo(() => {
@@ -378,6 +401,23 @@ export default function TestCases() {
 
 
 
+  const handleStatusChange = (tc: TestCase, newStatus: TestStatus) => {
+    if (newStatus === 'Passed') {
+      const openDefects = (defects || []).filter(
+        d => d.testCaseId === tc.id && d.status !== 'Closed'
+      );
+      if (openDefects.length > 0) {
+        setOpenDefectsWarning({
+          testCase: tc,
+          targetStatus: 'Passed',
+          openDefects
+        });
+        return;
+      }
+    }
+    updateTestCase(tc.id, { status: newStatus });
+  };
+
   const statusColors = {
     Passed: 'bg-green-100 text-green-800',
     Failed: 'bg-red-100 text-red-800',
@@ -449,12 +489,25 @@ export default function TestCases() {
               <select 
                 className="border border-slate-200 rounded-md px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFilterStatus(val);
+                  const next = new URLSearchParams(searchParams);
+                  if (val) {
+                    next.set('status', val);
+                  } else {
+                    next.delete('status');
+                  }
+                  setSearchParams(next, { replace: true });
+                }}
               >
                 <option value="">All Statuses</option>
                 {uniqueStatuses.map((s: any) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
+                {filterStatus && !uniqueStatuses.includes(filterStatus) && (
+                  <option value={filterStatus}>{filterStatus}</option>
+                )}
               </select>
             </div>
             
@@ -630,7 +683,7 @@ export default function TestCases() {
                     <td className="px-2 py-3 whitespace-nowrap align-top">
                       <select
                         value={tc.status}
-                        onChange={(e) => updateTestCase(tc.id, { status: e.target.value as TestStatus })}
+                        onChange={(e) => handleStatusChange(tc, e.target.value as TestStatus)}
                         className={`px-2 py-1 text-xs font-semibold uppercase tracking-wide rounded-full border-0 cursor-pointer focus:ring-2 focus:ring-blue-500 ${statusColors[tc.status]}`}
                       >
                         <option value="Untested" className="bg-white text-slate-800">UNTESTED</option>
@@ -723,6 +776,7 @@ export default function TestCases() {
                 const formComments = formData.get('comments') as string;
                 const formAssignedTo = formData.get('assignedTo') as string;
 
+                const newStatus = formData.get('status') as TestStatus;
                 const payload = {
                   suite: formSuite,
                   functionality: formFunctionality,
@@ -733,11 +787,26 @@ export default function TestCases() {
                   comments: formComments,
                   assignedTo: formAssignedTo,
                   priority: formData.get('priority') as Priority,
-                  status: formData.get('status') as TestStatus,
+                  status: newStatus,
                   releaseId: releaseId || '', // Default to current release
                   imageUrls: modalImages,
                 };
                 
+                if (newStatus === 'Passed' && editingCase) {
+                  const openDefects = (defects || []).filter(
+                    d => d.testCaseId === editingCase.id && d.status !== 'Closed'
+                  );
+                  if (openDefects.length > 0) {
+                    setOpenDefectsWarning({
+                      testCase: editingCase,
+                      targetStatus: 'Passed',
+                      modalPayload: payload,
+                      openDefects
+                    });
+                    return;
+                  }
+                }
+
                 if (editingCase) {
                   updateTestCase(editingCase.id, payload);
                 } else {
@@ -864,6 +933,110 @@ export default function TestCases() {
         urls={activeViewer.urls}
         initialIndex={activeViewer.initialIndex}
       />
+
+      {/* Open Defect Warning Modal */}
+      {openDefectsWarning && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full border border-amber-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 bg-amber-50/70 border-b border-amber-200 flex items-start space-x-3">
+              <div className="p-2.5 bg-amber-100 rounded-lg text-amber-700 flex-shrink-0 shadow-xs">
+                <AlertTriangle size={24} />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-bold text-slate-800">Open Defect Warning</h3>
+                <p className="text-sm text-slate-600 mt-1">
+                  You are attempting to mark <strong className="text-slate-800">{openDefectsWarning.testCase.displayId || openDefectsWarning.testCase.title}</strong> as <strong className="text-emerald-700">Passed</strong>, but it has <strong className="text-amber-800">{openDefectsWarning.openDefects.length} active defect{openDefectsWarning.openDefects.length > 1 ? 's' : ''}</strong> linked that are not yet closed:
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-3.5 max-h-80 overflow-y-auto">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Linked Unresolved Defects:
+              </div>
+              <div className="space-y-2">
+                {openDefectsWarning.openDefects.map((d: any) => (
+                  <div key={d.id} className="p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg border border-slate-200 flex items-start justify-between gap-3 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center space-x-2">
+                        <span className="font-mono text-xs font-bold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                          {d.displayId || d.id.substring(0, 8)}
+                        </span>
+                        <span className="font-semibold text-slate-800 truncate">{d.title}</span>
+                      </div>
+                      {d.description && (
+                        <p className="text-xs text-slate-500 line-clamp-1 mt-1">{d.description}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                      <span className={`text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full ${
+                        d.status === 'Open' ? 'bg-red-100 text-red-800' :
+                        d.status === 'In Progress' ? 'bg-amber-100 text-amber-800' :
+                        d.status === 'Ready for Test' ? 'bg-yellow-200 text-yellow-900' :
+                        d.status === 'Resolved' ? 'bg-emerald-100 text-emerald-800' :
+                        'bg-slate-100 text-slate-800'
+                      }`}>
+                        {d.status}
+                      </span>
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        {d.severity}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 text-xs text-amber-800 flex items-start space-x-2">
+                <AlertCircle size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                <span>
+                  <strong>QA Best Practice:</strong> A test case should only be marked as <em>Passed</em> after all uncovered defects are verified and officially closed.
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setOpenDefectsWarning(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                Keep as {openDefectsWarning.testCase.status} (Cancel)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (openDefectsWarning.modalPayload) {
+                    updateTestCase(openDefectsWarning.testCase.id, openDefectsWarning.modalPayload);
+                    setIsModalOpen(false);
+                  } else {
+                    updateTestCase(openDefectsWarning.testCase.id, { status: 'Passed' });
+                  }
+                  setToastMessage(`Marked ${openDefectsWarning.testCase.displayId || 'test case'} as Passed (Overridden)`);
+                  setOpenDefectsWarning(null);
+                }}
+                className="px-4 py-2 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition-colors flex items-center space-x-1.5"
+              >
+                <CheckCircle2 size={16} />
+                <span>Confirm & Mark as Passed Anyway</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-xl border border-slate-700 flex items-center space-x-3 animate-in slide-in-from-bottom-5 duration-200">
+          <CheckCircle2 size={18} className="text-emerald-400 flex-shrink-0" />
+          <span className="text-sm font-medium">{toastMessage}</span>
+          <button
+            onClick={() => setToastMessage(null)}
+            className="text-slate-400 hover:text-white ml-2 p-0.5 rounded transition-colors"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -17,7 +17,9 @@ import {
   RotateCcw, 
   ChevronRight, 
   SlidersHorizontal,
-  ExternalLink
+  ExternalLink,
+  Info,
+  X
 } from 'lucide-react';
 
 export default function Dashboard() {
@@ -38,8 +40,19 @@ export default function Dashboard() {
 
   const [isEditingPlan, setIsEditingPlan] = useState(false);
   const [planText, setPlanText] = useState('');
+  const [kpiAlertMessage, setKpiAlertMessage] = useState<string | null>(null);
 
   const isReleaseView = Boolean(releaseId);
+
+  useEffect(() => {
+    setKpiAlertMessage(null);
+  }, [releaseId]);
+
+  useEffect(() => {
+    if (!kpiAlertMessage) return;
+    const timer = setTimeout(() => setKpiAlertMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [kpiAlertMessage]);
 
   // When on the Main Dashboard, guarantee it always defaults to all workspaces,
   // projects, and releases whenever moving to or from different screens.
@@ -270,6 +283,42 @@ export default function Dashboard() {
   const openDefects = activeDefects.filter(d => d.status === 'Open' || d.status === 'In Progress' || d.status === 'Ready for Test').length;
   const criticalDefects = activeDefects.filter(d => (d.status === 'Open' || d.status === 'In Progress' || d.status === 'Ready for Test') && d.severity === 'Critical').length;
 
+  const handleTotalTestCasesClick = () => {
+    if (!isReleaseView || !releaseId) return;
+    if (totalCases > 0) {
+      navigate(`/${releaseId}/cases`);
+    } else {
+      setKpiAlertMessage('There are no active test cases.');
+    }
+  };
+
+  const handlePassRateClick = () => {
+    if (!isReleaseView || !releaseId) return;
+    if (passedCases > 0) {
+      navigate(`/${releaseId}/cases?status=Passed`);
+    } else {
+      setKpiAlertMessage('There are no Passed test cases.');
+    }
+  };
+
+  const handleActiveDefectsClick = () => {
+    if (!isReleaseView || !releaseId) return;
+    if (openDefects > 0) {
+      navigate(`/${releaseId}/defects`);
+    } else {
+      setKpiAlertMessage('There are no active defects.');
+    }
+  };
+
+  const handleBlockedCasesClick = () => {
+    if (!isReleaseView || !releaseId) return;
+    if (blockedCases > 0) {
+      navigate(`/${releaseId}/cases?status=Blocked`);
+    } else {
+      setKpiAlertMessage('There are no Blocked test cases.');
+    }
+  };
+
   // Chart Data
   const statusData = [
     { name: 'Passed', value: passedCases, color: '#22c55e' },
@@ -339,27 +388,6 @@ export default function Dashboard() {
             <p id="release-dashboard-subtitle" className="text-sm text-slate-500 mt-0.5">
               Dedicated testing metrics, test plan documentation, and live defect tracking for this release.
             </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start md:self-auto">
-            {canViewTestCases && (
-              <button
-                onClick={() => navigate(`/${releaseId}/cases`)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-2xs hover:border-slate-300 transition-colors cursor-pointer"
-              >
-                <ListTodo size={14} className="text-blue-600" />
-                <span>Test Cases ({totalCases})</span>
-              </button>
-            )}
-            {canViewDefects && (
-              <button
-                onClick={() => navigate(`/${releaseId}/defects`)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-2xs hover:border-slate-300 transition-colors cursor-pointer"
-              >
-                <ShieldAlert size={14} className="text-red-500" />
-                <span>Defects ({openDefects})</span>
-              </button>
-            )}
           </div>
         </div>
       ) : (
@@ -547,23 +575,64 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {canViewTestCases && (
           <>
-            <div id="kpi-total-test-cases" className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <div
+              id="kpi-total-test-cases"
+              role={isReleaseView ? 'button' : undefined}
+              tabIndex={isReleaseView ? 0 : undefined}
+              onClick={isReleaseView ? handleTotalTestCasesClick : undefined}
+              onKeyDown={isReleaseView ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleTotalTestCasesClick();
+                }
+              } : undefined}
+              className={`bg-white rounded-xl shadow-sm border border-slate-200 p-5 ${
+                isReleaseView ? 'cursor-pointer hover:border-blue-300 hover:shadow-md transition-all group focus:outline-none focus:ring-2 focus:ring-blue-500' : ''
+              }`}
+            >
               <div className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center justify-between">
                 <span>Total Test Cases</span>
-                <ListTodo size={16} className="text-slate-400" />
+                <ListTodo size={16} className={isReleaseView ? 'text-slate-400 group-hover:text-blue-500 transition-colors' : 'text-slate-400'} />
               </div>
               <div className="text-3xl font-extrabold text-slate-800">{totalCases}</div>
-              <div className="text-xs text-slate-500 mt-2">
-                {isReleaseView || selectedReleaseId !== 'all' ? 'In this release' : selectedProjectId !== 'all' ? 'Across all project releases' : 'Across filtered scope'}
+              <div className="text-xs text-slate-500 mt-2 flex items-center justify-between">
+                <span>
+                  {isReleaseView || selectedReleaseId !== 'all' ? 'In this release' : selectedProjectId !== 'all' ? 'Across all project releases' : 'Across filtered scope'}
+                </span>
+                {isReleaseView && (
+                  <ChevronRight size={14} className="text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
+                )}
               </div>
             </div>
             
-            <div id="kpi-pass-rate" className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <div
+              id="kpi-pass-rate"
+              role={isReleaseView ? 'button' : undefined}
+              tabIndex={isReleaseView ? 0 : undefined}
+              onClick={isReleaseView ? handlePassRateClick : undefined}
+              onKeyDown={isReleaseView ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handlePassRateClick();
+                }
+              } : undefined}
+              className={`bg-white rounded-xl shadow-sm border border-slate-200 p-5 ${
+                isReleaseView ? 'cursor-pointer hover:border-green-300 hover:shadow-md transition-all group focus:outline-none focus:ring-2 focus:ring-green-500' : ''
+              }`}
+            >
               <div className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center justify-between">
                 <span>Pass Rate</span>
                 <CheckCircle2 size={16} className="text-green-500" />
               </div>
-              <div className="text-3xl font-extrabold text-slate-800">{passRate}%</div>
+              <div className="flex items-baseline justify-between">
+                <div className="text-3xl font-extrabold text-slate-800">{passRate}%</div>
+                {isReleaseView && (
+                  <span className="text-xs text-slate-400 group-hover:text-green-600 transition-colors flex items-center gap-0.5">
+                    {passedCases} Passed
+                    <ChevronRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                )}
+              </div>
               <div className="w-full h-2 bg-slate-100 rounded-full mt-3 overflow-hidden">
                 <div 
                   className={`h-full rounded-full transition-all duration-500 ${passRate >= 80 ? 'bg-green-500' : passRate >= 50 ? 'bg-amber-500' : 'bg-red-500'}`} 
@@ -575,26 +644,64 @@ export default function Dashboard() {
         )}
 
         {canViewDefects && (
-          <div id="kpi-active-defects" className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <div
+            id="kpi-active-defects"
+            role={isReleaseView ? 'button' : undefined}
+            tabIndex={isReleaseView ? 0 : undefined}
+            onClick={isReleaseView ? handleActiveDefectsClick : undefined}
+            onKeyDown={isReleaseView ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleActiveDefectsClick();
+              }
+            } : undefined}
+            className={`bg-white rounded-xl shadow-sm border border-slate-200 p-5 ${
+              isReleaseView ? 'cursor-pointer hover:border-red-300 hover:shadow-md transition-all group focus:outline-none focus:ring-2 focus:ring-red-500' : ''
+            }`}
+          >
             <div className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center justify-between">
               <span>Active Defects</span>
               <ShieldAlert size={16} className="text-red-500" />
             </div>
             <div className="text-3xl font-extrabold text-red-500">{openDefects}</div>
-            <div className="text-xs text-slate-500 mt-2">
-              <span className="font-semibold text-red-600">{criticalDefects} Critical</span> • {openDefects - criticalDefects} Others
+            <div className="text-xs text-slate-500 mt-2 flex items-center justify-between">
+              <span>
+                <span className="font-semibold text-red-600">{criticalDefects} Critical</span> • {openDefects - criticalDefects} Others
+              </span>
+              {isReleaseView && (
+                <ChevronRight size={14} className="text-slate-400 group-hover:text-red-500 group-hover:translate-x-0.5 transition-all" />
+              )}
             </div>
           </div>
         )}
 
         {canViewTestCases && (
-          <div id="kpi-blocked-cases" className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <div
+            id="kpi-blocked-cases"
+            role={isReleaseView ? 'button' : undefined}
+            tabIndex={isReleaseView ? 0 : undefined}
+            onClick={isReleaseView ? handleBlockedCasesClick : undefined}
+            onKeyDown={isReleaseView ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleBlockedCasesClick();
+              }
+            } : undefined}
+            className={`bg-white rounded-xl shadow-sm border border-slate-200 p-5 ${
+              isReleaseView ? 'cursor-pointer hover:border-amber-300 hover:shadow-md transition-all group focus:outline-none focus:ring-2 focus:ring-amber-500' : ''
+            }`}
+          >
             <div className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center justify-between">
               <span>Blocked Cases</span>
               <AlertTriangle size={16} className="text-amber-500" />
             </div>
             <div className="text-3xl font-extrabold text-amber-500">{blockedCases}</div>
-            <div className="text-xs text-slate-500 mt-2">Requires immediate attention</div>
+            <div className="text-xs text-slate-500 mt-2 flex items-center justify-between">
+              <span>Requires immediate attention</span>
+              {isReleaseView && (
+                <ChevronRight size={14} className="text-slate-400 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all" />
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -819,6 +926,25 @@ export default function Dashboard() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Release KPI Empty-State Toast Notification */}
+      {kpiAlertMessage && (
+        <div
+          role="alert"
+          className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-xl border border-slate-700 flex items-center space-x-3 animate-in fade-in slide-in-from-top-3 duration-200"
+        >
+          <Info size={18} className="text-amber-400 flex-shrink-0" />
+          <span className="text-sm font-medium">{kpiAlertMessage}</span>
+          <button
+            type="button"
+            onClick={() => setKpiAlertMessage(null)}
+            className="text-slate-400 hover:text-white ml-2 p-0.5 rounded transition-colors cursor-pointer"
+            aria-label="Dismiss notification"
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
     </div>
