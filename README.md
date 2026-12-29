@@ -40,6 +40,8 @@ Start with the overview, then watch the features you need.
 
 ### Overview for new users (2:40)
 
+https://github.com/user-attachments/assets/acb549af-e434-483a-9ab5-3de2ad31c490
+
 ### 1. Getting started (1:09)
 
 https://github.com/user-attachments/assets/159802e2-a40a-4381-b139-1190fa9a0d69
