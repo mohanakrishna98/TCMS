@@ -739,16 +739,16 @@ export default function Defects() {
                 <input
                   type="text"
                   required
-                  value={editingDefect?.functionality || ''}
-                  name="functionality" onChange={(e) => setEditingDefect(editingDefect ? { ...editingDefect, functionality: e.target.value } : null)}
+                  defaultValue={editingDefect?.functionality || ''}
+                  name="functionality"
                   className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
                   placeholder="e.g. Authentication"
                 />
                 
                 <label className="block text-sm font-medium text-slate-700 mb-1">Assigned To</label>
                 <select
-                  value={getSelectedAssigneeValue(editingDefect?.assignedTo)}
-                  name="assignedTo" onChange={(e) => setEditingDefect(editingDefect ? { ...editingDefect, assignedTo: e.target.value } : null)}
+                  defaultValue={getSelectedAssigneeValue(editingDefect?.assignedTo)}
+                  name="assignedTo"
                   className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4 text-sm"
                 >
                   <option value="">Unassigned</option>
