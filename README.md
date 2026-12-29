@@ -42,25 +42,48 @@ Start with the overview, then watch the features you need.
 
 ### 1. Getting started (1:09)
 
+https://github.com/user-attachments/assets/159802e2-a40a-4381-b139-1190fa9a0d69
+
 ### 2. Dashboard (1:01)
+
+https://github.com/user-attachments/assets/8c00c49e-8514-48f5-a3d9-1a10140f75e0
 
 ### 3. Workspaces and team (1:21)
 
+https://github.com/user-attachments/assets/915065b1-9c1e-4898-bfec-feca73312e48
+
 ### 4. Projects and releases (1:17)
+
+https://github.com/user-attachments/assets/acaabe90-1226-4128-b4b9-c208eb34bd85
 
 ### 5. Test planning (1:01)
 
+https://github.com/user-attachments/assets/53e5f019-3f6f-4ab8-b218-84eefc8b147f
+
 ### 6. Test cases (1:26)
+
+https://github.com/user-attachments/assets/22d70cd7-8c94-4bc4-9788-a4adcf891b1a
 
 ### 7. Import and export (0:56)
 
+https://github.com/user-attachments/assets/398b4bf7-9155-40e6-9e54-bf2aa448ce58
+
 ### 8. Defects (1:16)
+
+https://github.com/user-attachments/assets/b1e3311d-0fe0-4de9-ad94-3972b3f1baba
 
 ### 9. Compliance Center (1:16)
 
+https://github.com/user-attachments/assets/47bfba49-50e3-43e6-8253-8f827fcbd127
+
 ### 10. Settings and roles (1:05)
 
+https://github.com/user-attachments/assets/de8f4cdf-2f02-480b-9685-bbfcee44c2b8
+
 ### 11. Profile and privacy (0:42)
+
+https://github.com/user-attachments/assets/3d1adc62-1a0b-4a55-9a77-72dc1b47f55b
+
 
 ## Run it locally
 
