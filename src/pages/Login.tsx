@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { LOGIN_NOTICE_STORAGE_KEY } from '../context/SessionSecurityContext';
 import { ShieldCheck, LogIn, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 
@@ -13,6 +14,22 @@ export default function Login() {
   const [resetSent, setResetSent] = useState(false);
   const [authError, setAuthError] = useState('');
   const [signUpSuccess, setSignUpSuccess] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<{ type: 'lockout' | 'reset_sent'; message: string } | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(LOGIN_NOTICE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.type === 'lockout' || parsed.type === 'reset_sent') && typeof parsed.message === 'string') {
+          setSessionNotice(parsed);
+        }
+        sessionStorage.removeItem(LOGIN_NOTICE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
 
   if (loading) {
     return (
@@ -59,6 +76,19 @@ export default function Login() {
         <h1 className="text-2xl font-bold text-slate-900 mb-2">QA Nexus</h1>
         <p className="text-slate-500 mb-8">Sign in with your organization account to access the workspace.</p>
         
+        {sessionNotice && (
+          <div
+            role="status"
+            className={`p-3 rounded-md text-sm mb-6 text-left border ${
+              sessionNotice.type === 'lockout'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-green-50 text-green-700 border-green-100'
+            }`}
+          >
+            {sessionNotice.message}
+          </div>
+        )}
+
         {(error || authError) && (
           <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm mb-6 text-left border border-red-100">
             {error || authError}

@@ -365,7 +365,7 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
           severity: 'info',
           resourceType: 'test_case',
           resourceId: id,
-          details: { updatedFields: Object.keys(updates), status: data.status, priority: data.priority }
+          details: { updatedFields: Object.keys(updates), status: data.status }
         });
       }
     }

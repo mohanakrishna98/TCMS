@@ -217,7 +217,7 @@ export default function Defects() {
     const csvData = isTemplate
       ? getDefectTemplateData()
       : sortedDefects.map(d => ({
-          'Display ID': d.displayId || d.id,
+          'ID': d.displayId || d.id,
           Title: d.title,
           Functionality: d.functionality || '',
           Description: d.description,
@@ -245,7 +245,7 @@ export default function Defects() {
     const excelData = isTemplate
       ? getDefectTemplateData()
       : sortedDefects.map(d => ({
-          'Display ID': d.displayId || d.id,
+          'ID': d.displayId || d.id,
           Title: d.title,
           Functionality: d.functionality || '',
           Description: d.description,
@@ -258,7 +258,7 @@ export default function Defects() {
     
     const worksheet = XLSX.utils.json_to_sheet(excelData);
     worksheet['!cols'] = [
-      { wch: 18 }, // Display ID or Title
+      { wch: 18 }, // ID or Title
       { wch: 35 }, // Title or Functionality
       { wch: 20 }, // Functionality or Description
       { wch: 35 }, // Description or Status

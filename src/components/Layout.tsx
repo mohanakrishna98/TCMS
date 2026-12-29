@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { NavLink, Outlet, useParams, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, BookOpen } from 'lucide-react';
+import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, BookOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useQA } from '../context/QAContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -19,7 +19,18 @@ export default function Layout() {
     const savedWidth = localStorage.getItem('sidebarWidth');
     return savedWidth ? parseInt(savedWidth, 10) : 256;
   });
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    return localStorage.getItem('sidebarCollapsed') === 'true';
+  });
   const [isResizing, setIsResizing] = useState(false);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setIsSidebarCollapsed(prev => {
+      const next = !prev;
+      localStorage.setItem('sidebarCollapsed', String(next));
+      return next;
+    });
+  }, []);
 
   const startResizing = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -103,19 +114,41 @@ export default function Layout() {
     <div className="flex h-screen bg-slate-50 text-slate-800 font-sans" style={{ cursor: isResizing ? 'col-resize' : 'default', userSelect: isResizing ? 'none' : 'auto' }}>
       {/* Sidebar */}
       <aside 
-        style={{ width: `${sidebarWidth}px` }}
-        className="bg-slate-900 flex flex-col py-6 px-4 relative flex-shrink-0 transition-none"
+        aria-hidden={isSidebarCollapsed}
+        style={{ width: isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }}
+        className={`bg-slate-900 flex flex-col relative flex-shrink-0 overflow-hidden ${
+          isResizing ? 'transition-none' : 'transition-[width] duration-200 ease-in-out'
+        }`}
       >
-        <div 
-          className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-blue-500/50 active:bg-blue-500 z-10"
-          style={{ marginRight: '-1px' }}
-          onMouseDown={startResizing}
-        />
-        <div className="flex items-center text-white font-extrabold text-xl mb-8 px-2 cursor-pointer" onClick={() => navigate('/dashboard')}>
-          <div className="w-6 h-6 bg-blue-500 rounded mr-3 flex items-center justify-center">
-            <Beaker className="text-white" size={18} />
+        {!isSidebarCollapsed && (
+          <div 
+            className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-blue-500/50 active:bg-blue-500 z-10"
+            style={{ marginRight: '-1px' }}
+            onMouseDown={startResizing}
+          />
+        )}
+        <div
+          style={{ width: `${sidebarWidth}px` }}
+          className={`flex flex-col flex-1 min-h-0 py-6 px-4 transition-opacity duration-150 ${
+            isSidebarCollapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+        <div className="flex items-center justify-between text-white font-extrabold text-xl mb-8 px-2 whitespace-nowrap">
+          <div className="flex items-center cursor-pointer min-w-0" onClick={() => navigate('/dashboard')}>
+            <div className="w-6 h-6 bg-blue-500 rounded mr-3 flex items-center justify-center flex-shrink-0">
+              <Beaker className="text-white" size={18} />
+            </div>
+            <span className="truncate">QA Nexus</span>
           </div>
-          QA Nexus
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            className="text-slate-400 hover:text-white hover:bg-slate-800 p-1.5 rounded-md transition-colors cursor-pointer flex-shrink-0"
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+          >
+            <PanelLeftClose size={18} />
+          </button>
         </div>
         
         <nav className="flex-1 overflow-y-auto">
@@ -300,6 +333,7 @@ export default function Layout() {
             </button>
           </div>
         </div>
+        </div>
       </aside>
 
       {/* Main Content Area */}
@@ -312,9 +346,18 @@ export default function Layout() {
             </div>
           </div>
         )}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 z-10">
-          <div className="flex items-center">
-            <h2 className="text-xl font-semibold text-slate-800">
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 md:px-8 z-10">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              className="p-2 -ml-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer flex-shrink-0"
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+            </button>
+            <h2 className="text-xl font-semibold text-slate-800 truncate">
               {currentProject && currentRelease ? (
                 <span>{currentProject.name} <span className="text-slate-400 font-normal mx-2">/</span> {currentRelease.name}</span>
               ) : 'System Overview'}

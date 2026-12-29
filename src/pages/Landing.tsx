@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -58,6 +58,18 @@ export default function Landing() {
   };
 
   const isLight = theme === 'light';
+
+  // Creator photo lightbox modal state
+  const [isPhotoOpen, setIsPhotoOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isPhotoOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsPhotoOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPhotoOpen]);
 
   // Auth Modal State (Only used when guest user clicks Sign In / Create Account)
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -745,7 +757,7 @@ export default function Landing() {
                   Author or Bulk-Import Test Cases
                 </h3>
                 <p className={`text-sm leading-relaxed mb-4 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Write detailed test specifications with preconditions, execution steps, expected results, priority tags, and assignees. Or import existing test suites in one click using Excel (.xlsx) / CSV file upload.
+                  Write detailed test specifications with preconditions, execution steps, expected results, and assignees. Or import existing test suites in one click using Excel (.xlsx) / CSV file upload.
                 </p>
                 <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-lg border ${
                   isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-emerald-950/60 text-emerald-400 border-emerald-900/60'
@@ -875,6 +887,73 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Creator / Built By Section */}
+      <section
+        id="creator"
+        className={`py-14 border-t transition-colors ${
+          isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-800'
+        }`}
+      >
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className={`rounded-2xl border p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 transition-all ${
+            isLight
+              ? 'bg-white border-slate-200 shadow-sm'
+              : 'bg-slate-800/70 border-slate-700'
+          }`}>
+            {/* Clickable Clear Profile Photo */}
+            <button
+              type="button"
+              onClick={() => setIsPhotoOpen(true)}
+              className={`group flex-shrink-0 rounded-2xl overflow-hidden cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 border-2 shadow-md transition-all hover:shadow-lg ${
+                isLight
+                  ? 'border-slate-200 hover:border-blue-400'
+                  : 'border-slate-600 hover:border-blue-400'
+              }`}
+              title="Click to view full photo"
+              aria-label="View full photo of Mohana Krishna Venkatesan"
+            >
+              <img
+                src="/assets/aistudio/IMG-20261012-WA0007_6cacbfce.jpg"
+                alt="Mohana Krishna Venkatesan"
+                className="w-28 h-28 sm:w-32 sm:h-32 object-cover object-top block"
+              />
+            </button>
+
+            <div className="flex-1 text-center sm:text-left">
+              <p className={`text-xs font-semibold uppercase tracking-wider mb-1 ${
+                isLight ? 'text-blue-600' : 'text-blue-400'
+              }`}>
+                Created By
+              </p>
+              <div className="flex items-center justify-center sm:justify-start gap-2.5">
+                <h3 className={`text-2xl font-bold tracking-tight ${
+                  isLight ? 'text-slate-900' : 'text-white'
+                }`}>
+                  Mohana Krishna Venkatesan
+                </h3>
+                <a
+                  href="https://www.linkedin.com/in/mohana-krishna-venkatesan-b94022191/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="LinkedIn Profile"
+                  aria-label="LinkedIn Profile"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A66C2] hover:bg-[#004182] text-white transition-colors shadow-sm flex-shrink-0"
+                >
+                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 3A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H19M18.5 18.5V13.2A3.26 3.26 0 0 0 15.24 9.94C14.39 9.94 13.4 10.46 12.92 11.24V10.13H10.13V18.5H12.92V13.57C12.92 12.8 13.54 12.17 14.31 12.17A1.4 1.4 0 0 1 15.71 13.57V18.5H18.5M6.88 8.56A1.68 1.68 0 0 0 8.56 6.88C8.56 5.95 7.81 5.19 6.88 5.19A1.69 1.69 0 0 0 5.19 6.88C5.19 7.81 5.95 8.56 6.88 8.56M8.27 18.5V10.13H5.5V18.5H8.27Z" />
+                  </svg>
+                </a>
+              </div>
+              <p className={`text-sm mt-2 leading-relaxed max-w-2xl ${
+                isLight ? 'text-slate-600' : 'text-slate-300'
+              }`}>
+                Designer and developer of QA Nexus — a unified quality management platform for test planning, execution tracking, defect traceability, and compliance auditing.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Footer with Lighter Styling */}
       <footer className={`border-t py-12 text-xs transition-colors ${
         isLight ? 'bg-white border-slate-200 text-slate-500' : 'bg-slate-950 border-slate-800 text-slate-400'
@@ -895,6 +974,14 @@ export default function Landing() {
             <a href="#capabilities" className={`transition-colors ${isLight ? 'hover:text-slate-900' : 'hover:text-white'}`}>Capabilities</a>
             <a href="#workflow-steps" className={`transition-colors ${isLight ? 'hover:text-slate-900' : 'hover:text-white'}`}>Steps</a>
             <a href="#security" className={`transition-colors ${isLight ? 'hover:text-slate-900' : 'hover:text-white'}`}>Security</a>
+            <a
+              href="https://www.linkedin.com/in/mohana-krishna-venkatesan-b94022191/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`transition-colors ${isLight ? 'hover:text-[#0A66C2]' : 'hover:text-blue-400'}`}
+            >
+              LinkedIn
+            </a>
             {user ? (
               <>
                 <button onClick={() => navigate('/dashboard')} className="hover:underline transition-colors cursor-pointer text-blue-600 font-semibold">
@@ -1110,6 +1197,32 @@ export default function Landing() {
               By continuing, you agree to QA Nexus security policies and privacy terms.
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Creator Photo Lightbox Modal */}
+      {isPhotoOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4"
+          onClick={() => setIsPhotoOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mohana Krishna Venkatesan photo"
+        >
+          <button
+            type="button"
+            onClick={() => setIsPhotoOpen(false)}
+            className="absolute top-5 right-5 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+            aria-label="Close photo"
+          >
+            <X size={22} />
+          </button>
+          <img
+            src="/assets/aistudio/IMG-20261012-WA0007_6cacbfce.jpg"
+            alt="Mohana Krishna Venkatesan"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] max-w-[90vw] w-auto h-auto rounded-2xl shadow-2xl object-contain"
+          />
         </div>
       )}
     </div>

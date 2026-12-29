@@ -50,7 +50,6 @@ export interface TestCase {
   actualResult?: string;
   assignedTo?: string;
   comments?: string;
-  priority: Priority;
   status: TestStatus;
   updatedAt: string;
   imageUrls?: string[];

@@ -5,8 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { useSettings } from '../context/SettingsContext';
-import { TestCase, Priority, TestStatus } from '../types';
+import { TestCase, TestStatus } from '../types';
 import { Plus, Search, CheckCircle2, XCircle, AlertCircle, AlertTriangle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon, FileSpreadsheet, X } from 'lucide-react';
 
 import ImageUpload from '../components/ImageUpload';
@@ -207,22 +208,20 @@ export default function TestCases() {
       {
         'Testcase': 'Verify successful user login with valid credentials',
         'Functionality': 'Login',
-        'Description': '1. Navigate to login page\n2. Enter registered email and password\n3. Click Sign In',
+        'Steps': '1. Navigate to login page\n2. Enter registered email and password\n3. Click Sign In',
         'Expected Result': 'User is authenticated and redirected to dashboard successfully',
         'Actual Result': '',
         'Status': 'Untested',
-        'Priority': 'High',
         'Assigned To': sampleAssignee,
         'Comments': 'Template sample row - edit or replace with your test cases'
       },
       {
         'Testcase': 'Verify sidebar navigation links are functional',
         'Functionality': 'Sidebar Menu',
-        'Description': '1. Click on Dashboard\n2. Click on Test Cases\n3. Click on Defects',
+        'Steps': '1. Click on Dashboard\n2. Click on Test Cases\n3. Click on Defects',
         'Expected Result': 'Each view loads promptly without errors',
         'Actual Result': '',
         'Status': 'Untested',
-        'Priority': 'Medium',
         'Assigned To': '',
         'Comments': ''
       }
@@ -234,14 +233,13 @@ export default function TestCases() {
     const csvData = isTemplate 
       ? getTestCaseTemplateData()
       : sortedCases.map(tc => ({
-          'Display ID': tc.displayId || tc.id,
+          'ID': tc.displayId || tc.id,
           Testcase: tc.title,
           Functionality: tc.functionality || '',
-          Description: tc.description,
+          Steps: tc.description,
           'Expected Result': tc.expectedResult,
           'Actual Result': tc.actualResult || '',
           Status: tc.status,
-          Priority: tc.priority,
           'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
           Comments: tc.comments || ''
         }));
@@ -258,44 +256,108 @@ export default function TestCases() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const isTemplate = sortedCases.length === 0;
     const excelData = isTemplate
       ? getTestCaseTemplateData()
       : sortedCases.map(tc => ({
-          'Display ID': tc.displayId || tc.id,
+          'ID': tc.displayId || tc.id,
           Testcase: tc.title,
           Functionality: tc.functionality || '',
-          Description: tc.description,
+          Steps: tc.description,
           'Expected Result': tc.expectedResult,
           'Actual Result': tc.actualResult || '',
           Status: tc.status,
-          Priority: tc.priority,
           'Assigned To': availableAssignees.find(m => m.id === tc.assignedTo)?.displayName || tc.assignedTo || '',
           Comments: tc.comments || ''
         }));
-    
-    const worksheet = XLSX.utils.json_to_sheet(excelData);
-    worksheet['!cols'] = [
-      { wch: 18 }, // Display ID or Testcase
-      { wch: 35 }, // Testcase or Functionality
-      { wch: 20 }, // Functionality or Description
-      { wch: 32 }, // Description or Expected Result
-      { wch: 30 }, // Expected Result or Actual Result
-      { wch: 20 }, // Actual Result or Status
-      { wch: 12 }, // Status or Priority
-      { wch: 12 }, // Priority or Assigned To
-      { wch: 20 }, // Assigned To or Comments
-      { wch: 25 }, // Comments
+
+    const hasComments = excelData.some(row => String(row.Comments ?? '').trim().length > 0);
+    const commentsWidth = hasComments ? 30 : 12;
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet(isTemplate ? 'TestCase_Template' : 'TestCases');
+
+    const columns: Partial<ExcelJS.Column>[] = [
+      ...(isTemplate ? [] : [{ header: 'ID', key: 'ID', width: 14 }]),
+      { header: 'Testcase', key: 'Testcase', width: 38 },
+      { header: 'Functionality', key: 'Functionality', width: 16 },
+      { header: 'Steps', key: 'Steps', width: 48 },
+      { header: 'Expected Result', key: 'Expected Result', width: 30 },
+      { header: 'Actual Result', key: 'Actual Result', width: 30 },
+      { header: 'Status', key: 'Status', width: 13 },
+      { header: 'Assigned To', key: 'Assigned To', width: 18 },
+      { header: 'Comments', key: 'Comments', width: commentsWidth },
     ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, isTemplate ? 'TestCase_Template' : 'TestCases');
+    worksheet.columns = columns;
+
+    const borderStyle: Partial<ExcelJS.Borders> = {
+      top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    };
+
+    // Style header row: centered, bold, subtle fill
+    const headerRow = worksheet.getRow(1);
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFF1F5F9' },
+      };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = borderStyle;
+    });
+
+    excelData.forEach((rowData) => {
+      const row = worksheet.addRow(rowData);
+      let maxLines = 1;
+
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        const colKey = columns[colNumber - 1]?.key;
+        const isStatus = colKey === 'Status';
+
+        cell.alignment = isStatus
+          ? { horizontal: 'center', vertical: 'top', wrapText: true }
+          : { horizontal: 'left', vertical: 'top', wrapText: true };
+        cell.border = borderStyle;
+
+        const text = String(cell.value ?? '');
+        if (text) {
+          const explicitLines = text.split(/\r?\n/);
+          const colWidth = columns[colNumber - 1]?.width || 20;
+          const wrappedLines = explicitLines.reduce(
+            (sum, line) => sum + Math.max(1, Math.ceil(line.length / Math.max(8, colWidth - 2))),
+            0
+          );
+          if (wrappedLines > maxLines) maxLines = wrappedLines;
+        }
+      });
+
+      row.height = Math.max(20, maxLines * 15 + 6);
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
     const filename = isTemplate 
       ? `testcase_template.xlsx` 
       : `testcases_${releaseId || 'export'}.xlsx`;
-    XLSX.writeFile(workbook, filename);
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -317,7 +379,6 @@ export default function TestCases() {
           }
 
           const statusVal = row.Status;
-          const priorityVal = row.Priority;
           
           const newCase = {
             releaseId: releaseId,
@@ -327,7 +388,6 @@ export default function TestCases() {
             description: row.Description || row.Steps || '',
             expectedResult: row.ExpectedResult || row['Expected Result'] || '',
             actualResult: row.ActualResult || row['Actual Result'] || '',
-            priority: (['Low', 'Medium', 'High'].includes(priorityVal) ? priorityVal : 'Medium') as any,
             status: (['Untested', 'In Progress', 'Passed', 'Failed', 'Blocked'].includes(statusVal) ? statusVal : 'Untested') as any,
             assignedTo: assigneeId,
             comments: row.Comments || ''
@@ -424,13 +484,6 @@ export default function TestCases() {
     Blocked: 'bg-amber-100 text-amber-800',
     Untested: 'bg-slate-100 text-slate-800',
     'In Progress': 'bg-yellow-400 text-yellow-900'
-  };
-
-  const priorityColors = {
-    Low: 'text-slate-600',
-    Medium: 'text-blue-600',
-    High: 'text-orange-600',
-    Critical: 'text-red-600 font-medium'
   };
 
   return (
@@ -786,7 +839,6 @@ export default function TestCases() {
                   actualResult: formData.get('actualResult') as string,
                   comments: formComments,
                   assignedTo: formAssignedTo,
-                  priority: formData.get('priority') as Priority,
                   status: newStatus,
                   releaseId: releaseId || '', // Default to current release
                   imageUrls: modalImages,
@@ -828,16 +880,6 @@ export default function TestCases() {
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Functionality</label>
                   <input name="functionality" defaultValue={editingCase?.functionality || ''} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500" />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
-                  <select name="priority" defaultValue={editingCase?.priority || 'Medium'} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                    
-                  </select>
                 </div>
 
                 <div className="col-span-2">

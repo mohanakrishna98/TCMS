@@ -28,6 +28,8 @@ interface AuthContextType {
   signUp: (email?: string, password?: string) => Promise<any>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
   error: string | null;
 }
 
