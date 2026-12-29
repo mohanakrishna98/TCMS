@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/8c00c49e-8514-48f5-a3d9-1a10140f75e0
 
 ### 3. Workspaces and team (1:21)
 
-https://github.com/user-attachments/assets/915065b1-9c1e-4898-bfec-feca73312e48
+https://github.com/user-attachments/assets/53e5f019-3f6f-4ab8-b218-84eefc8b147f
 
 ### 4. Projects and releases (1:17)
 
@@ -60,7 +60,7 @@ https://github.com/user-attachments/assets/acaabe90-1226-4128-b4b9-c208eb34bd85
 
 ### 5. Test planning (1:01)
 
-https://github.com/user-attachments/assets/53e5f019-3f6f-4ab8-b218-84eefc8b147f
+https://github.com/user-attachments/assets/915065b1-9c1e-4898-bfec-feca73312e48
 
 ### 6. Test cases (1:26)
 
