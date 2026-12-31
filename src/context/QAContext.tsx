@@ -1,9 +1,16 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { TestCase, Defect, Project, Release } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { logSecurityEvent } from '../lib/auditLogger';
 import { stripDangerousTags, truncateSafe } from '../lib/securitySanitizer';
+
+const highestDisplayNumber = (items: { displayId?: string }[], prefix: string) =>
+  items.reduce((max, item) => {
+    if (!item.displayId?.startsWith(prefix)) return max;
+    const num = parseInt(item.displayId.slice(prefix.length), 10);
+    return !isNaN(num) && num > max ? num : max;
+  }, 0);
 
 interface QAContextType {
   projects: Project[];
@@ -56,6 +63,11 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   });
   const [loading, setLoading] = useState(true);
 
+  // Last numbers handed out. An import adds many rows before React re-renders,
+  // so the lists in state are too old to work out the next number on their own.
+  const lastTestCaseNumber = useRef(0);
+  const lastDefectNumber = useRef(0);
+
   const fetchData = async () => {
     try {
       const [pRes, rRes, tRes, dRes] = await Promise.all([
@@ -92,6 +104,8 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user) {
+      lastTestCaseNumber.current = 0;
+      lastDefectNumber.current = 0;
       setProjects([]);
       setReleases([]);
       setTestCases([]);
@@ -301,14 +315,8 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   const addTestCase = async (tc: Omit<TestCase, 'id' | 'updatedAt'>) => {
     let displayId = tc.displayId;
     if (!displayId) {
-      const maxId = testCases.reduce((max, t) => {
-        if (t.displayId && t.displayId.startsWith('TC-')) {
-          const num = parseInt(t.displayId.replace('TC-', ''), 10);
-          return !isNaN(num) && num > max ? num : max;
-        }
-        return max;
-      }, 0);
-      displayId = `TC-${String(maxId + 1).padStart(3, '0')}`;
+      lastTestCaseNumber.current = Math.max(lastTestCaseNumber.current, highestDisplayNumber(testCases, 'TC-')) + 1;
+      displayId = `TC-${String(lastTestCaseNumber.current).padStart(3, '0')}`;
     }
 
     // Input sanitization (OWASP A03 Injection Prevention)
@@ -459,14 +467,8 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
   const addDefect = async (defect: Omit<Defect, 'id' | 'createdAt' | 'updatedAt'>) => {
     let displayId = defect.displayId;
     if (!displayId) {
-      const maxId = defects.reduce((max, d) => {
-        if (d.displayId && d.displayId.startsWith('DEF-')) {
-          const num = parseInt(d.displayId.replace('DEF-', ''), 10);
-          return !isNaN(num) && num > max ? num : max;
-        }
-        return max;
-      }, 0);
-      displayId = `DEF-${String(maxId + 1).padStart(3, '0')}`;
+      lastDefectNumber.current = Math.max(lastDefectNumber.current, highestDisplayNumber(defects, 'DEF-')) + 1;
+      displayId = `DEF-${String(lastDefectNumber.current).padStart(3, '0')}`;
     }
 
     const sanitizedDefect = {
