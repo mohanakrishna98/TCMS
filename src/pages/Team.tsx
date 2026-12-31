@@ -19,6 +19,8 @@ export default function Team() {
     updateTeam, 
     teamMembers, 
     fetchTeamMembers, 
+    pendingInvites,
+    cancelInvite,
     addTeamMember, 
     updateTeamMemberRole,
     transferWorkspaceOwnership,
@@ -96,6 +98,31 @@ export default function Team() {
       setInviteError(err.message || 'Failed to invite user.');
     } finally {
       setIsInviting(false);
+    }
+  };
+
+  const handleResendInvite = async (email: string, role: string) => {
+    if (!activeTeam) return;
+    setActionLoadingEmail(email);
+    setInviteError('');
+    setInviteSuccess('');
+    try {
+      const result = await addTeamMember(activeTeam.id, email, role);
+      setInviteSuccess(result.message);
+    } catch (err: any) {
+      setInviteError(err.message || 'Failed to resend invite.');
+    } finally {
+      setActionLoadingEmail(null);
+    }
+  };
+
+  const handleCancelInvite = async (id: string) => {
+    setInviteError('');
+    setInviteSuccess('');
+    try {
+      await cancelInvite(id);
+    } catch (err: any) {
+      setInviteError(err.message || 'Failed to cancel invite.');
     }
   };
 
@@ -407,7 +434,7 @@ export default function Team() {
                 )}
 
                 <p className="text-xs text-slate-500 mt-2">
-                  Invited colleagues receive an official invitation email containing a secure link to join this workspace and set their password on the public domain.
+                  New people get an email with a link to create their account and join. People who already have an account are added straight away, without an email.
                 </p>
               </div>
 
@@ -415,6 +442,38 @@ export default function Team() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {/* Members Column */}
                   <div>
+                    {pendingInvites.length > 0 && (
+                      <div className="mb-6">
+                        <h3 className="text-sm font-semibold text-slate-800 mb-3">Pending Invites</h3>
+                        <div className="grid gap-2">
+                          {pendingInvites.map(invite => (
+                            <div key={invite.id} className="flex items-center justify-between gap-3 p-3 border border-dashed border-slate-300 rounded-lg bg-slate-50">
+                              <div className="min-w-0">
+                                <div className="text-sm text-slate-800 truncate">{invite.email}</div>
+                                <div className="text-xs text-slate-500 capitalize">{invite.role}</div>
+                              </div>
+                              <div className="flex items-center gap-3 shrink-0 text-xs font-medium">
+                                <button
+                                  type="button"
+                                  onClick={() => handleResendInvite(invite.email, invite.role)}
+                                  disabled={actionLoadingEmail === invite.email}
+                                  className="text-indigo-700 hover:text-indigo-900 disabled:opacity-50"
+                                >
+                                  {actionLoadingEmail === invite.email ? 'Sending...' : 'Resend'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCancelInvite(invite.id)}
+                                  className="text-slate-500 hover:text-rose-600"
+                                >
+                                  Cancel invite
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <h3 className="text-sm font-semibold text-slate-800 mb-4 flex items-center justify-between">
                       <span>Workspace Members</span>
                       <span className="text-xs font-normal text-slate-500">{teamMembers.length} {teamMembers.length === 1 ? 'member' : 'members'}</span>

@@ -125,6 +125,7 @@ The numbered `.sql` files are run in the Supabase SQL Editor, in order:
 1. `01_initial_schema.sql`: main tables, roles, settings, and the new-user trigger
 2. `02_current_rls_policies.sql`: row-level security policies
 3. `03_add_priority_column.sql`: defect priority
+4. `04_workspace_invites.sql`: invites for people who don't have an account yet
 
 These files do not yet cover everything a **new** Supabase project needs. Before running file 2, create the `teams` and `team_members` tables. The app also expects `isArchived` columns on teams, projects and releases, and the functions `delete_workspace_force`, `delete_project_force` and `delete_release_force`.
 
