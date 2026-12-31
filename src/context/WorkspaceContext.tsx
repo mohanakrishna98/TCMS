@@ -369,20 +369,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const getMemberActivationLink = async (email: string): Promise<{ success: boolean; directLink?: string; emailSent?: boolean }> => {
     const trimmed = email.trim().toLowerCase();
     const publicOrigin = window.location.origin.replace('ais-dev-', 'ais-pre-');
-    try {
-      const response = await fetch('/api/get-member-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: trimmed, origin: publicOrigin }),
-      });
-      if (response.ok) {
-        const data = await response.json();
-        return data;
-      }
-    } catch (e) {
-      // Backend unavailable, fallback to client-side supabase reset
-    }
 
+    // The one-time link only ever goes to the member's own inbox. directLink is
+    // the page where they can ask for another one, so it is safe to share.
     const redirectUrl = `${publicOrigin}/update-password`;
     const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
       redirectTo: redirectUrl,
@@ -512,7 +501,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <WorkspaceContext.Provider value={{
       teams, activeTeam, setActiveTeam, loading, rlsError,
       createTeam, deleteTeam, updateTeam,
-      teamMembers, fetchTeamMembers, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, removeTeamMember
+      teamMembers, fetchTeamMembers, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, getMemberActivationLink, removeTeamMember
     }}>
       {children}
     </WorkspaceContext.Provider>

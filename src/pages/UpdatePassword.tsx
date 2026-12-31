@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { ShieldCheck, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Mail, ArrowRight, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Mail, RefreshCw } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 export default function UpdatePassword() {
-  const { updatePassword, user, loading: authLoading } = useAuth();
+  const { updatePassword, resetPassword, user, loading: authLoading } = useAuth();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,7 +19,6 @@ export default function UpdatePassword() {
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [requestingLink, setRequestingLink] = useState(false);
   const [recoverySentMsg, setRecoverySentMsg] = useState<string | null>(null);
-  const [recoveryDirectLink, setRecoveryDirectLink] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
   const navigate = useNavigate();
@@ -203,7 +202,6 @@ export default function UpdatePassword() {
     e.preventDefault();
     setRecoveryError(null);
     setRecoverySentMsg(null);
-    setRecoveryDirectLink(null);
 
     const trimmed = recoveryEmail.trim().toLowerCase();
     if (!trimmed || !trimmed.includes('@')) {
@@ -213,21 +211,8 @@ export default function UpdatePassword() {
 
     setRequestingLink(true);
     try {
-      const resp = await fetch('/api/get-member-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: trimmed, origin: window.location.origin }),
-      });
-      const data = await resp.json();
-
-      if (!resp.ok) {
-        throw new Error(data.error || 'Failed to generate link');
-      }
-
-      setRecoverySentMsg(`A fresh activation link has been sent to ${trimmed}. You can also use the direct button below!`);
-      if (data.directLink) {
-        setRecoveryDirectLink(data.directLink);
-      }
+      await resetPassword(trimmed);
+      setRecoverySentMsg(`If ${trimmed} has an account, a new link is on its way. Check your inbox and spam folder.`);
     } catch (err: any) {
       setRecoveryError(err.message || 'Could not send activation link. Please contact your Workspace Owner.');
     } finally {
@@ -255,19 +240,19 @@ export default function UpdatePassword() {
           <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-6">
             <Lock size={32} />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 mb-2">Activation Link Expired or Already Used</h1>
+          <h1 className="text-xl font-bold text-slate-900 mb-2">{error ? 'Activation Link Expired or Already Used' : 'Set Your Password'}</h1>
           <p className="text-slate-500 mb-6 text-sm">
-            {error || 'This link has either expired, already been clicked, or was pre-scanned by an email security filter (such as Microsoft Defender or Gmail spam protection).'}
+            {error || 'To set your password, open the link in the email we sent you. Links work once and expire, so request a new one below if yours no longer works.'}
           </p>
 
           {/* Self-service direct recovery form */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-left mb-6">
             <h2 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 flex items-center gap-1.5">
               <RefreshCw size={14} className="text-blue-600" />
-              Get Instant Fresh Link
+              Get a New Link
             </h2>
             <p className="text-xs text-slate-500 mb-3">
-              Enter your email to receive a brand-new activation link or access your account setup directly.
+              Enter your email and we'll send you a new link.
             </p>
 
             {recoveryError && (
@@ -283,46 +268,33 @@ export default function UpdatePassword() {
               </div>
             )}
 
-            {recoveryDirectLink ? (
-              <div className="space-y-2">
-                <a
-                  href={recoveryDirectLink}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-3 rounded text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
-                >
-                  <span>Proceed to Set Password Now</span>
-                  <ArrowRight size={14} />
-                </a>
-                <p className="text-[11px] text-slate-400 text-center">Clicking this button will authenticate you immediately.</p>
+            <form onSubmit={handleRequestFreshLink} className="space-y-2">
+              <div className="relative">
+                <Mail size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
+                <input
+                  type="email"
+                  value={recoveryEmail}
+                  onChange={(e) => setRecoveryEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  required
+                  className="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
+                />
               </div>
-            ) : (
-              <form onSubmit={handleRequestFreshLink} className="space-y-2">
-                <div className="relative">
-                  <Mail size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
-                  <input
-                    type="email"
-                    value={recoveryEmail}
-                    onChange={(e) => setRecoveryEmail(e.target.value)}
-                    placeholder="name@company.com"
-                    required
-                    className="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={requestingLink}
-                  className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-medium py-1.5 px-3 rounded text-xs transition-colors flex items-center justify-center gap-1.5"
-                >
-                  {requestingLink ? (
-                    <>
-                      <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                      <span>Generating link...</span>
-                    </>
-                  ) : (
-                    <span>Send Fresh Activation Link</span>
-                  )}
-                </button>
-              </form>
-            )}
+              <button
+                type="submit"
+                disabled={requestingLink}
+                className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-medium py-1.5 px-3 rounded text-xs transition-colors flex items-center justify-center gap-1.5"
+              >
+                {requestingLink ? (
+                  <>
+                    <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    <span>Sending link...</span>
+                  </>
+                ) : (
+                  <span>Send Fresh Activation Link</span>
+                )}
+              </button>
+            </form>
           </div>
 
           <div className="space-y-2">

@@ -114,15 +114,13 @@ export default function Team() {
   const handleGetMemberLink = async (email: string) => {
     setActionLoadingEmail(email);
     setActionSuccessMsg(null);
+    setLastDirectLink('');
     try {
       const res = await getMemberActivationLink(email);
+      setActionSuccessMsg(`If ${email} has an account, a link to set their password is on its way.`);
+      setTimeout(() => setActionSuccessMsg(null), 8000);
       if (res.directLink) {
-        navigator.clipboard.writeText(res.directLink);
-        setActionSuccessMsg(`Activation link for ${email} copied to clipboard!`);
-        setTimeout(() => setActionSuccessMsg(null), 5000);
-      } else {
-        setActionSuccessMsg(`Password reset email re-sent to ${email}!`);
-        setTimeout(() => setActionSuccessMsg(null), 5000);
+        setLastDirectLink(res.directLink);
       }
     } catch (err: any) {
       alert(err.message || 'Failed to generate activation link');
@@ -380,7 +378,7 @@ export default function Team() {
                 {lastDirectLink && (
                   <div className="mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded-md flex items-center justify-between gap-3">
                     <div className="text-xs text-indigo-950 truncate">
-                      <span className="font-semibold block">Direct Activation Link (One-Time Access):</span>
+                      <span className="font-semibold block">Email not arriving? Share this page so they can request a new one:</span>
                       <span className="text-[11px] text-indigo-700 font-mono truncate block mt-0.5">{lastDirectLink}</span>
                     </div>
                     <button
@@ -389,7 +387,7 @@ export default function Team() {
                       className="shrink-0 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded hover:bg-indigo-700 flex items-center gap-1.5 transition-colors shadow-sm"
                     >
                       {copiedDirectLink ? <Check size={13} /> : <Copy size={13} />}
-                      {copiedDirectLink ? 'Copied Link' : 'Copy Direct Link'}
+                      {copiedDirectLink ? 'Copied Link' : 'Copy Link'}
                     </button>
                   </div>
                 )}
@@ -524,7 +522,7 @@ export default function Team() {
                                   onClick={() => handleGetMemberLink(member.users!.email)}
                                   disabled={actionLoadingEmail === member.users?.email}
                                   className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors text-xs flex items-center gap-1"
-                                  title="Copy direct setup / activation link for this member"
+                                  title="Email this member a link to set their password"
                                 >
                                   <Key size={14} />
                                   <span className="hidden sm:inline text-[11px]">Activation Link</span>
