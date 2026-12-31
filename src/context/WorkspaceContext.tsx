@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Team, TeamMember } from '../types';
+import { Team, TeamMember, WorkspaceInvite } from '../types';
 import { useAuth } from './AuthContext';
 import { logSecurityEvent } from '../lib/auditLogger';
 
@@ -15,6 +15,8 @@ interface WorkspaceContextType {
   updateTeam: (id: string, updates: Partial<Team>) => Promise<void>;
   teamMembers: TeamMember[];
   fetchTeamMembers: (teamId: string) => Promise<void>;
+  pendingInvites: WorkspaceInvite[];
+  cancelInvite: (id: string) => Promise<void>;
   addTeamMember: (teamId: string, email: string, role: string) => Promise<{ success: boolean; message: string; emailSent?: boolean; directLink?: string }>;
   updateTeamMemberRole: (teamId: string, userId: string, newRole: string) => Promise<void>;
   transferWorkspaceOwnership: (teamId: string, newOwnerUserId: string, currentUserId?: string) => Promise<void>;
@@ -45,6 +47,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return null;
     }
   });
+  const [pendingInvites, setPendingInvites] = useState<WorkspaceInvite[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [rlsError, setRlsError] = useState(false);
@@ -72,14 +75,24 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     if (activeTeam?.id) {
       fetchTeamMembers(activeTeam.id);
+      setPendingInvites([]);
+      fetchPendingInvites(activeTeam.id);
     } else {
       setTeamMembers([]);
+      setPendingInvites([]);
     }
   }, [activeTeam?.id]);
 
   const fetchTeams = async () => {
     setLoading(true);
     setRlsError(false);
+
+    // Join any workspaces this person was invited to before they had an account.
+    const { error: claimError } = await supabase.rpc('claim_workspace_invites');
+    if (claimError && claimError.code !== 'PGRST202') {
+      console.warn('Could not check for workspace invites:', claimError.message);
+    }
+
     try {
       const { data, error } = await supabase.from('teams').select('*').order('name');
       if (error) {
@@ -299,67 +312,88 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const fetchPendingInvites = async (teamId: string) => {
+    const { data, error } = await supabase
+      .from('workspace_invites')
+      .select('*')
+      .eq('teamId', teamId)
+      .order('createdAt');
+    setPendingInvites(error ? [] : data || []);
+  };
+
+  const cancelInvite = async (id: string) => {
+    const { error } = await supabase.from('workspace_invites').delete().eq('id', id);
+    if (error) throw error;
+    setPendingInvites(prev => prev.filter(i => i.id !== id));
+  };
+
   const addTeamMember = async (teamId: string, email: string, role: string): Promise<{ success: boolean; message: string; emailSent?: boolean; directLink?: string }> => {
     const trimmedEmail = email.trim().toLowerCase();
     
     try {
-      // First check if user exists in public.users
-      const { data: userData } = await supabase
-        .from('users')
-        .select('id')
-        .eq('email', trimmedEmail)
-        .maybeSingle();
-
-      let targetUserId = userData?.id;
-
-      if (!targetUserId) {
-        // Create user record in public.users if not present
-        const newUserId = crypto.randomUUID();
-        const { error: insertUserErr } = await supabase.from('users').upsert({
-          id: newUserId,
-          email: trimmedEmail,
-          displayName: trimmedEmail.split('@')[0],
-          role: 'user',
-        });
-        if (insertUserErr) {
-          console.warn('Could not auto-create user in public.users:', insertUserErr);
-        } else {
-          targetUserId = newUserId;
+      const { data: result, error: inviteError } = await supabase.rpc('invite_workspace_member', {
+        p_team_id: teamId,
+        p_email: trimmedEmail,
+        p_role: role,
+      });
+      if (inviteError) {
+        if (inviteError.code === 'PGRST202') {
+          throw new Error('Invites need a database update first. Ask your administrator to run 04_workspace_invites.sql in Supabase.');
         }
+        throw new Error(inviteError.message);
       }
 
-      if (targetUserId) {
-        const { error: memberError } = await supabase.from('team_members').insert({
-          teamId,
-          userId: targetUserId,
-          role,
+      if (result === 'already_member') {
+        return { success: true, emailSent: false, message: `${trimmedEmail} is already in this workspace.` };
+      }
+
+      if (user) {
+        logSecurityEvent({
+          actorId: user.id,
+          actorEmail: user.email || 'user',
+          action: 'TEAM_MEMBER_INVITED',
+          category: 'access_control',
+          severity: 'info',
+          resourceType: 'team_member',
+          resourceId: trimmedEmail,
+          details: { targetEmail: trimmedEmail, assignedRole: role, teamId }
         });
-        if (memberError && !memberError.message?.includes('duplicate key')) {
-          throw memberError;
-        }
-        await fetchTeamMembers(teamId);
+      }
 
-        if (user) {
-          logSecurityEvent({
-            actorId: user.id,
-            actorEmail: user.email || 'user',
-            action: 'TEAM_MEMBER_INVITED',
-            category: 'access_control',
-            severity: 'info',
-            resourceType: 'team_member',
-            resourceId: targetUserId,
-            details: { targetEmail: trimmedEmail, assignedRole: role, teamId }
-          });
-        }
+      if (teamId === activeTeam?.id) {
+        await Promise.all([fetchTeamMembers(teamId), fetchPendingInvites(teamId)]);
+      }
 
+      if (result === 'added') {
         return {
           success: true,
           emailSent: false,
-          message: `User ${trimmedEmail} was added to the workspace.`,
+          message: `${trimmedEmail} already has an account and was added to the workspace. They'll see it next time they sign in.`,
         };
       }
 
-      throw new Error(`Could not find or create user profile for ${trimmedEmail}`);
+      // No account yet: this emails them a link that creates it and confirms the
+      // address. The saved invite is accepted when they open it.
+      const publicOrigin = window.location.origin.replace('ais-dev-', 'ais-pre-');
+      const { error: emailError } = await supabase.auth.signInWithOtp({
+        email: trimmedEmail,
+        options: {
+          emailRedirectTo: `${publicOrigin}/update-password`,
+          data: { displayName: trimmedEmail.split('@')[0] },
+        },
+      });
+      if (emailError) {
+        return {
+          success: true,
+          emailSent: false,
+          message: `The invite is saved, but the email wasn't sent (${emailError.message}). Resend it later, or ask ${trimmedEmail} to sign up with this address to join.`,
+        };
+      }
+      return {
+        success: true,
+        emailSent: true,
+        message: `Invite emailed to ${trimmedEmail}. They'll join the workspace when they open the link.`,
+      };
     } catch (err: any) {
       console.error('addTeamMember error:', err);
       throw err;
@@ -501,7 +535,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <WorkspaceContext.Provider value={{
       teams, activeTeam, setActiveTeam, loading, rlsError,
       createTeam, deleteTeam, updateTeam,
-      teamMembers, fetchTeamMembers, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, getMemberActivationLink, removeTeamMember
+      teamMembers, fetchTeamMembers, pendingInvites, cancelInvite, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, getMemberActivationLink, removeTeamMember
     }}>
       {children}
     </WorkspaceContext.Provider>

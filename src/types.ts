@@ -10,6 +10,14 @@ export interface Team {
   createdAt?: string;
 }
 
+export interface WorkspaceInvite {
+  id: string;
+  teamId: string;
+  email: string;
+  role: string;
+  createdAt: string;
+}
+
 export interface TeamMember {
   id: string;
   teamId: string;

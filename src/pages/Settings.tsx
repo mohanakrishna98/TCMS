@@ -270,7 +270,7 @@ export default function Settings() {
       setTimeout(() => {
         setIsInviteModalOpen(false);
         setInviteSuccess('');
-      }, 2000);
+      }, 6000);
     } catch (err: any) {
       setInviteError(err.message || 'Failed to invite colleague to organization.');
     } finally {
