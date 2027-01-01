@@ -21,7 +21,8 @@ export default function Layout() {
   const { projects, releases } = useQA();
   const { releaseId } = useParams();
   const { pathname } = useLocation();
-  const { user, signOut } = useAuth();
+  const { user, profile, signOut } = useAuth();
+  const displayName = profile?.displayName || user?.email || 'User';
   const { role, viewTestCases, viewDefects, canManageAnySettings } = useWorkspaceRole(releaseId);
   const { settings } = useSettings();
   const { teams, rlsError } = useWorkspace();
@@ -321,20 +322,20 @@ export default function Layout() {
             {isProfileHidden ? (
               <div className="flex items-center flex-1 overflow-hidden">
                 <div className="w-8 h-8 bg-blue-600 rounded-full mr-3 flex-shrink-0 flex items-center justify-center text-white text-sm font-medium">
-                  {getInitials(user?.displayName || user?.email)}
+                  {getInitials(displayName)}
                 </div>
                 <div className="text-base text-slate-200 truncate">
-                  <div className="font-medium truncate">{user?.displayName || 'User'}</div>
+                  <div className="font-medium truncate">{displayName}</div>
                   <div className="text-sm text-slate-500 truncate capitalize">{role || 'No workspace'}</div>
                 </div>
               </div>
             ) : (
               <NavLink to="/profile" className="flex items-center flex-1 overflow-hidden hover:opacity-80 transition-opacity">
                 <div className="w-8 h-8 bg-blue-600 rounded-full mr-3 flex-shrink-0 flex items-center justify-center text-white text-sm font-medium">
-                  {getInitials(user?.displayName || user?.email)}
+                  {getInitials(displayName)}
                 </div>
                 <div className="text-base text-slate-200 truncate">
-                  <div className="font-medium truncate">{user?.displayName || 'User'}</div>
+                  <div className="font-medium truncate">{displayName}</div>
                   <div className="text-sm text-slate-500 truncate capitalize">{role || 'No workspace'}</div>
                 </div>
               </NavLink>
