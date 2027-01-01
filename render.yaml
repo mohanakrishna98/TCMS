@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: qa-nexus
+    name: qabuddy
     runtime: static
     branch: main
     buildCommand: npm ci && npm run build
