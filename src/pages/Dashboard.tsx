@@ -263,7 +263,7 @@ export default function Dashboard() {
       };
     }
     return {
-      title: 'Dashboard',
+      title: null, // the top bar already says Dashboard
       subtitle: 'Comprehensive overview across all workspaces, projects, and releases.',
     };
   }, [selectedWorkspaceId, selectedProjectId, selectedReleaseId, releases, projects, teams]);
@@ -392,10 +392,12 @@ export default function Dashboard() {
         <>
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-              <h1 id="dashboard-title" className="text-2xl font-bold text-slate-800">
-                {headerInfo.title}
-              </h1>
-              <p id="dashboard-subtitle" className="text-sm text-slate-500 mt-1">
+              {headerInfo.title && (
+                <h1 id="dashboard-title" className="text-2xl font-bold text-slate-800 mb-1">
+                  {headerInfo.title}
+                </h1>
+              )}
+              <p id="dashboard-subtitle" className="text-sm text-slate-500">
                 {headerInfo.subtitle}
               </p>
             </div>

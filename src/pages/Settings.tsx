@@ -295,10 +295,7 @@ export default function Settings() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-800">Settings</h1>
-        <p className="text-sm text-slate-500 mt-1">Manage global application settings and access control.</p>
-      </div>
+      <p className="text-sm text-slate-500">Manage global application settings and access control.</p>
 
       <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
         <div className="p-6 border-b border-slate-200">
