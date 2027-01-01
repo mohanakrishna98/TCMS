@@ -128,6 +128,7 @@ The numbered `.sql` files are run in the Supabase SQL Editor, in order:
 4. `04_workspace_invites.sql`: invites for people who don't have an account yet
 5. `05_workspace_roles.sql`: what each workspace role may do, and no automatic admin for new accounts
 6. `06_audit_log.sql`: audit log that the database fills in itself, protected with SHA-256
+7. `07_secure_delete_functions.sql`: only a workspace's owner or manager may delete its projects and releases
 
 What someone can do depends on their role in each workspace:
 
@@ -138,7 +139,7 @@ What someone can do depends on their role in each workspace:
 | Viewer | View only |
 | Custom role | Same as Member, limited by the permissions set for it in Settings |
 
-These files do not yet cover everything a **new** Supabase project needs. Before running file 2, create the `teams` and `team_members` tables. The app also expects `isArchived` columns on teams, projects and releases, and the functions `delete_workspace_force`, `delete_project_force` and `delete_release_force`.
+These files do not yet cover everything a **new** Supabase project needs. Before running file 2, create the `teams` and `team_members` tables. The app also expects `isArchived` columns on teams, projects and releases, and the function `delete_workspace_force`.
 
 The audit log is stored in Supabase. The database records every data change, and each entry holds a SHA-256 hash that includes the one before it, so a changed or removed entry can be detected. `verify_audit_log()` checks the whole log. Someone with full admin access to the Supabase project could still rebuild it, so keep that access limited and save exports elsewhere.
 
