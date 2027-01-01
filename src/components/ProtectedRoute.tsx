@@ -1,9 +1,10 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { RequireTwoStepForOwners, TwoStepCode } from './TwoStep';
 
 export default function ProtectedRoute() {
-  const { user, loading } = useAuth();
+  const { user, loading, twoStepCodeNeeded } = useAuth();
 
   if (loading) {
     return (
@@ -13,9 +14,17 @@ export default function ProtectedRoute() {
     );
   }
 
+  if (twoStepCodeNeeded) {
+    return <TwoStepCode />;
+  }
+
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  return <Outlet />;
+  return (
+    <RequireTwoStepForOwners>
+      <Outlet />
+    </RequireTwoStepForOwners>
+  );
 }

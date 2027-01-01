@@ -6,7 +6,7 @@ import { ShieldCheck, LogIn, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 
 export default function Login() {
-  const { user, signIn, signUp, resetPassword, error, loading } = useAuth();
+  const { user, twoStepCodeNeeded, signIn, signUp, resetPassword, error, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -40,7 +40,7 @@ export default function Login() {
     );
   }
 
-  if (user) {
+  if (user || twoStepCodeNeeded) {
     return <Navigate to="/dashboard" replace />;
   }
 

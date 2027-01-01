@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { User } from '@supabase/supabase-js';
+import { Session, User } from '@supabase/supabase-js';
 import { logAppEvent } from '../lib/auditLogger';
+import { twoStepState } from '../lib/twoStep';
 
 import { AppRole } from '../types';
 
@@ -24,6 +25,9 @@ interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
+  /** The password was right, but the code is still missing. `user` stays null until then. */
+  twoStepCodeNeeded: boolean;
+  twoStepEnabled: boolean;
   signIn: (email?: string, password?: string) => Promise<void>;
   signUp: (email?: string, password?: string) => Promise<any>;
   signOut: () => Promise<void>;
@@ -39,6 +43,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [twoStep, setTwoStep] = useState({ enabled: false, codeNeeded: false });
   const [error, setError] = useState<string | null>(null);
 
   const getFallbackProfile = (userId: string, currentUser?: User | null): UserProfile => {
@@ -70,27 +75,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    const fetchSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      setUser(session?.user || null);
-      if (session?.user) {
-        setProfile(prev => prev || getFallbackProfile(session.user.id, session.user));
-        await fetchProfile(session.user.id, session.user);
+    const applySession = async (session: Session | null) => {
+      const state = twoStepState(session);
+      setTwoStep(state);
+      const currentUser = state.codeNeeded ? null : session?.user || null;
+      setUser(currentUser);
+      if (currentUser) {
+        setProfile(prev => prev || getFallbackProfile(currentUser.id, currentUser));
+        await fetchProfile(currentUser.id, currentUser);
+      } else {
+        setProfile(null);
       }
       setLoading(false);
+    };
+
+    const fetchSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      await applySession(session);
     };
 
     fetchSession();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      setUser(session?.user || null);
-      if (session?.user) {
-        setProfile(prev => prev || getFallbackProfile(session.user.id, session.user));
-        await fetchProfile(session.user.id, session.user);
-      } else {
-        setProfile(null);
-      }
-      setLoading(false);
+      await applySession(session);
     });
 
     return () => {
@@ -251,7 +258,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signUp, signOut, refreshProfile, resetPassword, updatePassword, error }}>
+    <AuthContext.Provider value={{ user, profile, loading, twoStepCodeNeeded: twoStep.codeNeeded, twoStepEnabled: twoStep.enabled, signIn, signUp, signOut, refreshProfile, resetPassword, updatePassword, error }}>
       {children}
     </AuthContext.Provider>
   );

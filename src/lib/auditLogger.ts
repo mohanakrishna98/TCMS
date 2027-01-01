@@ -31,6 +31,8 @@ export interface SecurityStatus {
   logLocked: boolean;
   tablesNotRecorded: string[];
   tablesWithoutRules: string[];
+  /** null when 09_two_step_sign_in.sql has not been run */
+  tablesWithoutTwoStep: string[] | null;
 }
 
 /** Records a sign-in, lock or privacy event. Never throws, so it can't block the action itself. */
@@ -86,7 +88,9 @@ export async function fetchAllAuditLogs(): Promise<AuditLogEntry[]> {
 export async function fetchSecurityStatus(): Promise<SecurityStatus> {
   const { data, error } = await supabase.rpc('security_status');
   if (error) throw explain(error);
-  return data as SecurityStatus;
+  const { data: unprotected, error: twoStepError } = await supabase.rpc('tables_without_two_step');
+  if (twoStepError && twoStepError.code !== 'PGRST202') throw explain(twoStepError);
+  return { ...data, tablesWithoutTwoStep: twoStepError ? null : unprotected } as SecurityStatus;
 }
 
 function download(content: string, type: string, name: string) {
