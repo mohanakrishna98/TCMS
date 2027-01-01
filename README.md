@@ -130,6 +130,7 @@ The numbered `.sql` files are run in the Supabase SQL Editor, in order:
 6. `06_audit_log.sql`: audit log that the database fills in itself, protected with SHA-256
 7. `07_secure_delete_functions.sql`: only a workspace's owner or manager may delete its projects and releases
 8. `08_workspace_isolation.sql`: roles and settings for each workspace, account deletion, and private images
+9. `09_two_step_sign_in.sql`: no data until the code is entered, for everyone who uses two-step sign-in
 
 What someone can do depends on their role in each workspace:
 
@@ -143,6 +144,17 @@ What someone can do depends on their role in each workspace:
 These files do not yet cover everything a **new** Supabase project needs. Before running file 2, create the `teams` and `team_members` tables. The app also expects `isArchived` columns on teams, projects and releases, and the function `delete_workspace_force`.
 
 The audit log is stored in Supabase. The database records every data change, and each entry holds a SHA-256 hash that includes the one before it, so a changed or removed entry can be detected. `verify_audit_log()` checks the whole log. Someone with full admin access to the Supabase project could still rebuild it, so keep that access limited and save exports elsewhere.
+
+### Two-step sign-in
+
+People scan a QR code once with an authenticator app, then enter a 6-digit code after their password. Workspace owners must set it up the next time they open the app. Everyone else can turn it on in **Profile**, where a second device can also be added as a backup. Supabase needs **Authentication > Multi-Factor > TOTP** switched on, which is the default.
+
+If someone loses their phone and has no backup device, first make sure the request is really from them. Then run this in the Supabase SQL Editor with their email address. They can sign in with their password and set it up again.
+
+```sql
+DELETE FROM auth.mfa_factors
+WHERE user_id = (SELECT id FROM auth.users WHERE lower(email) = lower('name@example.com'));
+```
 
 ## Deploy to Render
 

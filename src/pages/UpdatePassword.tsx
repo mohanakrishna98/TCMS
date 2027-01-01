@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { useAuth } from '../context/AuthContext';
+import { TwoStepCode } from '../components/TwoStep';
 import { supabase } from '../lib/supabase';
 import { ShieldCheck, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Mail, RefreshCw } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 export default function UpdatePassword() {
-  const { updatePassword, resetPassword, user, loading: authLoading } = useAuth();
+  const { updatePassword, resetPassword, user, loading: authLoading, twoStepCodeNeeded } = useAuth();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -220,6 +221,11 @@ export default function UpdatePassword() {
       setRequestingLink(false);
     }
   };
+
+  // Supabase only changes the password once the code has been entered
+  if (twoStepCodeNeeded) {
+    return <TwoStepCode />;
+  }
 
   if (isVerifying || authLoading) {
     return (

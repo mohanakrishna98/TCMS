@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { Save, User, Download, Trash2, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { logAppEvent } from '../lib/auditLogger';
 import ConfirmModal from '../components/ConfirmModal';
+import { TwoStepSettings } from '../components/TwoStep';
 
 export default function Profile() {
   const { profile, user } = useAuth();
@@ -186,6 +187,8 @@ export default function Profile() {
           )}
         </form>
       </div>
+
+      <TwoStepSettings />
 
       {/* GDPR & CCPA Privacy Compliance Controls */}
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden p-6 space-y-6">

@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 export default function Landing() {
-  const { user, profile, signIn, signUp, signOut, resetPassword, loading, error: authContextError } = useAuth();
+  const { user, twoStepCodeNeeded, profile, signIn, signUp, signOut, resetPassword, loading, error: authContextError } = useAuth();
   const navigate = useNavigate();
 
   // User's name as registered in the system (profile or auth metadata)
@@ -87,7 +87,7 @@ export default function Landing() {
   const [previewTab, setPreviewTab] = useState<'execution' | 'defects' | 'compliance'>('execution');
 
   const openAuth = (mode: 'login' | 'signup') => {
-    if (user) {
+    if (user || twoStepCodeNeeded) {
       navigate('/dashboard');
       return;
     }
@@ -889,6 +889,10 @@ export default function Landing() {
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
                 <span>Screen lock after inactivity</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
+                <span>Two-step sign-in, required for owners</span>
               </div>
             </div>
           </div>

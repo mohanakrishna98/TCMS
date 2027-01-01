@@ -111,6 +111,15 @@ export default function ComplianceCenter() {
           note: status.tablesWithoutRules.length ? `No access rules on: ${status.tablesWithoutRules.join(', ')}` : 'Every table has row-level security switched on.'
         },
         {
+          title: 'Two-step sign-in is enforced',
+          passed: status.tablesWithoutTwoStep?.length === 0,
+          note: !status.tablesWithoutTwoStep
+            ? 'Run 09_two_step_sign_in.sql in the Supabase SQL Editor.'
+            : status.tablesWithoutTwoStep.length
+              ? `Not protected: ${status.tablesWithoutTwoStep.join(', ')}. Run 09_two_step_sign_in.sql again.`
+              : 'For people who use it, the database refuses all data until the code is entered.'
+        },
+        {
           title: 'Encrypted connection',
           passed: window.location.protocol === 'https:',
           note: window.location.protocol === 'https:' ? 'This page is loaded over HTTPS.' : 'This page is not loaded over HTTPS.'

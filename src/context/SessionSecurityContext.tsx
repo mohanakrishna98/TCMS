@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
-import { supabase } from '../lib/supabase';
+import { checkPassword } from '../lib/supabase';
 import { logAppEvent } from '../lib/auditLogger';
 
 export const MAX_FAILED_UNLOCK_ATTEMPTS = 5;
@@ -222,10 +222,7 @@ export const SessionSecurityProvider: React.FC<{ children: React.ReactNode }> = 
     }
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: user.email,
-        password: providedSecret ?? ''
-      });
+      const { data, error } = await checkPassword(user.email, providedSecret ?? '');
 
       if (error || !data?.user || data.user.id !== user.id) {
         const shouldCountAttempt = !error || isInvalidCredentialError(error);
