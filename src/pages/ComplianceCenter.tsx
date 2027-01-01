@@ -194,7 +194,7 @@ export default function ComplianceCenter() {
         </div>
 
         <p className="relative z-10 mt-6 pt-5 border-t border-slate-700/60 text-sm text-slate-300">
-          These controls support SOC 2, ISO 27001 and GDPR work. QA Nexus itself is not certified: a SOC 2 report or ISO 27001 certificate can only come from an independent auditor.
+          These controls support ISO 27001 and GDPR work. QA Nexus itself is not certified: an ISO 27001 certificate can only come from an independent auditor.
         </p>
       </div>
 
@@ -284,28 +284,28 @@ export default function ComplianceCenter() {
             <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold text-[11px] border border-blue-100">
-                  SOC 2
+                  <ShieldCheck size={22} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900">SOC 2</h3>
-                  <p className="text-xs text-slate-500">Controls that support the Trust Services Criteria</p>
+                  <h3 className="font-bold text-slate-900">Access and Audit Controls</h3>
+                  <p className="text-xs text-slate-500">Who can get in, and what gets recorded</p>
                 </div>
               </div>
               <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 flex-1">
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC6.1 Access control</span>
+                  <span className="font-medium text-slate-700">Access control</span>
                   <span className="text-right text-slate-600">Password sign-in, access rules in the database, inactivity lock</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC6.3 Role-based access</span>
+                  <span className="font-medium text-slate-700">Role-based access</span>
                   <span className="text-right text-slate-600">Owner, Member, Viewer and custom roles in each workspace</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC7.2 Monitoring</span>
+                  <span className="font-medium text-slate-700">Monitoring</span>
                   <span className="text-right text-slate-600">Audit log protected with SHA-256</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC8.1 Change tracking</span>
+                  <span className="font-medium text-slate-700">Change tracking</span>
                   <span className="text-right text-slate-600">Every change recorded with person and time</span>
                 </div>
               </div>

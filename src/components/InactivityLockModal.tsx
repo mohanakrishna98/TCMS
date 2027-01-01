@@ -237,7 +237,7 @@ export default function InactivityLockModal() {
           <div className="mt-6 pt-5 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
             <div className="flex items-center gap-1.5 text-slate-500">
               <ShieldCheck size={14} className="text-emerald-400" />
-              <span>SOC 2 CC6.1 Control Active</span>
+              <span>Inactivity lock active</span>
             </div>
 
             <button
