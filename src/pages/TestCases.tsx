@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import Papa from 'papaparse';
@@ -17,13 +18,9 @@ import { supabase } from '../lib/supabase';
 
 export default function TestCases() {
   const { releaseId } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { testCases, defects, addTestCase, updateTestCase, deleteTestCase } = useQA();
-  const { settings } = useSettings();
-  const { profile } = useAuth();
-  const { teamMembers: workspaceMembers } = useWorkspace();
-  
-  if (profile?.permissions?.viewTestCases === false) {
+  const { viewTestCases } = useWorkspaceRole(releaseId);
+
+  if (!viewTestCases) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-50">
         <div className="text-center p-8 bg-white rounded-xl shadow-sm border border-slate-200">
@@ -34,6 +31,18 @@ export default function TestCases() {
       </div>
     );
   }
+
+  return <TestCasesPage />;
+}
+
+function TestCasesPage() {
+  const { releaseId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { testCases, defects, addTestCase, updateTestCase, deleteTestCase } = useQA();
+  const { settings } = useSettings();
+  const { canEdit } = useWorkspaceRole(releaseId);
+  const { profile } = useAuth();
+  const { teamMembers: workspaceMembers } = useWorkspace();
 
   const hiddenColumns = settings?.testCasesHiddenColumns || [];
   const [search, setSearch] = useState('');
@@ -183,7 +192,7 @@ export default function TestCases() {
     
     return matchSearch && matchFunc && matchAssign && matchStatus;
   });
-  
+
   // Extract unique values for dropdowns
   const uniqueFunctionalities = Array.from(new Set(activeCases.map(tc => tc.functionality).filter(Boolean)));
   const uniqueAssignees = Array.from(new Set(activeCases.map(tc => tc.assignedTo).filter(Boolean)));
@@ -496,6 +505,8 @@ export default function TestCases() {
         <div className="flex gap-3">
           
           
+          {canEdit && (
+          <>
           <button 
             onClick={() => fileInputRef.current?.click()}
             className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2 rounded-md font-medium transition-colors flex items-center text-sm"
@@ -510,6 +521,8 @@ export default function TestCases() {
             <Plus size={18} className="mr-2" />
             New Test Case
           </button>
+          </>
+          )}
         </div>
       </div>
 
@@ -572,9 +585,11 @@ export default function TestCases() {
                 style={{ display: 'none' }} 
                 onChange={handleImportFile} 
               />
-              <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
-                <Upload size={16} className="mr-1.5" /> Import
-              </button>
+              {canEdit && (
+                <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
+                  <Upload size={16} className="mr-1.5" /> Import
+                </button>
+              )}
               <button 
                 onClick={handleExportCSV} 
                 className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" 
@@ -697,6 +712,7 @@ export default function TestCases() {
                   {!hiddenColumns.includes('Assigned To') && (
                     <td className="px-2 py-3 text-sm text-slate-700 align-top">
                       <select
+                        disabled={!canEdit}
                         value={getSelectedAssigneeValue(tc.assignedTo)}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -735,6 +751,7 @@ export default function TestCases() {
                   {!hiddenColumns.includes('Status') && (
                     <td className="px-2 py-3 whitespace-nowrap align-top">
                       <select
+                        disabled={!canEdit}
                         value={tc.status}
                         onChange={(e) => handleStatusChange(tc, e.target.value as TestStatus)}
                         className={`px-2 py-1 text-xs font-semibold uppercase tracking-wide rounded-full border-0 cursor-pointer focus:ring-2 focus:ring-blue-500 ${statusColors[tc.status]}`}
@@ -753,16 +770,18 @@ export default function TestCases() {
                     </td>
                   )}
                   <td className="px-2 py-3 whitespace-nowrap text-right text-sm font-medium align-top">
-                    <div className="flex items-center justify-end space-x-2">
-                      <button onClick={() => handleOpenEdit(tc)} className="text-slate-400 hover:text-blue-500 p-1">
-                        <Edit2 size={16} />
-                      </button>
-                      <button onClick={async () => {
-                        await deleteTestCase(tc.id);
-                      }} className="text-slate-400 hover:text-red-500 p-1">
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    {canEdit && (
+                      <div className="flex items-center justify-end space-x-2">
+                        <button onClick={() => handleOpenEdit(tc)} className="text-slate-400 hover:text-blue-500 p-1">
+                          <Edit2 size={16} />
+                        </button>
+                        <button onClick={async () => {
+                          await deleteTestCase(tc.id);
+                        }} className="text-slate-400 hover:text-red-500 p-1">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -8,6 +8,7 @@ interface WorkspaceContextType {
   teams: Team[];
   activeTeam: Team | null;
   setActiveTeam: (team: Team | null) => void;
+  myRoles: Record<string, string>;
   loading: boolean;
   rlsError: boolean;
   createTeam: (name: string) => Promise<Team>;
@@ -47,6 +48,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return null;
     }
   });
+  const [myRoles, setMyRoles] = useState<Record<string, string>>({});
   const [pendingInvites, setPendingInvites] = useState<WorkspaceInvite[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,6 +68,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       fetchTeams();
     } else {
       setTeams([]);
+      setMyRoles({});
       setActiveTeam(null);
       setLoading(false);
       setRlsError(false);
@@ -83,6 +86,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [activeTeam?.id]);
 
+  const fetchMyRoles = async () => {
+    if (!user) return;
+    const { data, error } = await supabase.from('team_members').select('teamId, role').eq('userId', user.id);
+    if (error) {
+      console.warn('Could not load your workspace roles:', error.message);
+      return;
+    }
+    setMyRoles(Object.fromEntries((data || []).map(m => [m.teamId, m.role])));
+  };
+
   const fetchTeams = async () => {
     setLoading(true);
     setRlsError(false);
@@ -92,6 +105,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (claimError && claimError.code !== 'PGRST202') {
       console.warn('Could not check for workspace invites:', claimError.message);
     }
+
+    await fetchMyRoles();
 
     try {
       const { data, error } = await supabase.from('teams').select('*').order('name');
@@ -189,6 +204,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (fetchError || !newTeam) throw fetchError || new Error("Failed to load new team");
 
     setTeams(prev => [...prev, newTeam]);
+    setMyRoles(prev => ({ ...prev, [newTeam.id]: 'owner' }));
     if (!activeTeam) setActiveTeam(newTeam);
 
     if (user) {
@@ -421,21 +437,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateTeamMemberRole = async (teamId: string, userId: string, newRole: string) => {
-    try {
-      const response = await fetch('/api/update-member-role', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId, userId, newRole }),
-      });
-
-      if (response.ok) {
-        setTeamMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
-        return;
-      }
-    } catch (apiErr) {
-      console.warn('Backend update-member-role API failed, trying direct Supabase client:', apiErr);
-    }
-
     // Direct Supabase fallback
     const { error } = await supabase
       .from('team_members')
@@ -444,6 +445,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (error) throw error;
     setTeamMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
+    if (userId === user?.id) {
+      setMyRoles(prev => ({ ...prev, [teamId]: newRole }));
+    }
 
     if (user) {
       logSecurityEvent({
@@ -483,32 +487,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const removeTeamMember = async (teamId: string, userId: string) => {
-    try {
-      const res = await fetch('/api/remove-member', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId, userId }),
-      });
-      if (res.ok) {
-        setTeamMembers(prev => prev.filter(m => m.userId !== userId));
-        if (user) {
-          logSecurityEvent({
-            actorId: user.id,
-            actorEmail: user.email || 'user',
-            action: 'MEMBER_REMOVED',
-            category: 'access_control',
-            severity: 'warn',
-            resourceType: 'team_member',
-            resourceId: userId,
-            details: { teamId }
-          });
-        }
-        return;
-      }
-    } catch (e) {
-      console.warn('Backend remove-member failed, fallback to client delete:', e);
-    }
-
     const { error } = await supabase
       .from('team_members')
       .delete()
@@ -533,7 +511,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   return (
     <WorkspaceContext.Provider value={{
-      teams, activeTeam, setActiveTeam, loading, rlsError,
+      teams, activeTeam, setActiveTeam, myRoles, loading, rlsError,
       createTeam, deleteTeam, updateTeam,
       teamMembers, fetchTeamMembers, pendingInvites, cancelInvite, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, getMemberActivationLink, removeTeamMember
     }}>

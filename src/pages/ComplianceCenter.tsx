@@ -749,7 +749,7 @@ export default function ComplianceCenter() {
           <div>
             <h3 className="text-lg font-bold text-slate-900">Role-Based Access Control (RBAC) Matrix</h3>
             <p className="text-xs text-slate-500">
-              Formal segregation of duties adhering to ISO/IEC 27001:2022 Control A.9 and SOC 2 CC6.3.
+              What each role can do in a workspace. Custom roles work like Member, limited by the permissions set for them in Settings.
             </p>
           </div>
 
@@ -758,42 +758,33 @@ export default function ComplianceCenter() {
               <thead>
                 <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                   <th className="py-3 px-4">Capability / Permission</th>
-                  <th className="py-3 px-4 text-center text-blue-700 bg-blue-50/50">Admin</th>
-                  <th className="py-3 px-4 text-center text-indigo-700 bg-indigo-50/50">QA Lead</th>
+                  <th className="py-3 px-4 text-center text-blue-700 bg-blue-50/50">Owner</th>
                   <th className="py-3 px-4 text-center text-slate-700">Member</th>
                   <th className="py-3 px-4 text-center text-slate-700">Viewer</th>
-                  <th className="py-3 px-4 text-center text-purple-700 bg-purple-50/50">Auditor</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[
-                  { name: 'Manage System Settings & Policies', admin: true, lead: false, member: false, viewer: false, auditor: false },
-                  { name: 'Invite & Manage Team Members', admin: true, lead: true, member: false, viewer: false, auditor: false },
-                  { name: 'Create & Archive Workspaces', admin: true, lead: true, member: false, viewer: false, auditor: false },
-                  { name: 'Create & Manage Projects / Releases', admin: true, lead: true, member: true, viewer: false, auditor: false },
-                  { name: 'Write / Execute Test Cases', admin: true, lead: true, member: true, viewer: false, auditor: false },
-                  { name: 'Log & Transition Defect Statuses', admin: true, lead: true, member: true, viewer: false, auditor: false },
-                  { name: 'Delete Test Cases & Defects', admin: true, lead: true, member: false, viewer: false, auditor: false },
-                  { name: 'View Compliance & Audit Trail', admin: true, lead: true, member: true, viewer: true, auditor: true },
-                  { name: 'Export Compliance Evidence (SOC 2/ISO)', admin: true, lead: true, member: false, viewer: false, auditor: true },
-                  { name: 'Self-Service GDPR Data Portability', admin: true, lead: true, member: true, viewer: true, auditor: true },
+                  { name: 'Change settings and custom roles', owner: true, member: false, viewer: false },
+                  { name: 'Invite, remove and change the role of members', owner: true, member: false, viewer: false },
+                  { name: 'Rename, archive or delete the workspace', owner: true, member: false, viewer: false },
+                  { name: 'Create, edit and delete projects and releases', owner: true, member: true, viewer: false },
+                  { name: 'Create, edit and delete test cases and defects', owner: true, member: true, viewer: false },
+                  { name: 'Edit test plans', owner: true, member: true, viewer: false },
+                  { name: 'View projects, test cases and defects', owner: true, member: true, viewer: true },
+                  { name: 'Export test cases and defects', owner: true, member: true, viewer: true },
+                  { name: 'Download your own data', owner: true, member: true, viewer: true },
                 ].map((row, idx) => (
                   <tr key={idx} className="hover:bg-slate-50 transition-colors">
                     <td className="py-3 px-4 font-medium text-slate-800">{row.name}</td>
                     <td className="py-3 px-4 text-center bg-blue-50/20">
-                      {row.admin ? <CheckCircle2 size={16} className="text-blue-600 inline" /> : <span className="text-slate-300">-</span>}
-                    </td>
-                    <td className="py-3 px-4 text-center bg-indigo-50/20">
-                      {row.lead ? <CheckCircle2 size={16} className="text-indigo-600 inline" /> : <span className="text-slate-300">-</span>}
+                      {row.owner ? <CheckCircle2 size={16} className="text-blue-600 inline" /> : <span className="text-slate-300">-</span>}
                     </td>
                     <td className="py-3 px-4 text-center">
                       {row.member ? <CheckCircle2 size={16} className="text-emerald-600 inline" /> : <span className="text-slate-300">-</span>}
                     </td>
                     <td className="py-3 px-4 text-center">
                       {row.viewer ? <CheckCircle2 size={16} className="text-emerald-600 inline" /> : <span className="text-slate-300">-</span>}
-                    </td>
-                    <td className="py-3 px-4 text-center bg-purple-50/20">
-                      {row.auditor ? <CheckCircle2 size={16} className="text-purple-600 inline" /> : <span className="text-slate-300">-</span>}
                     </td>
                   </tr>
                 ))}

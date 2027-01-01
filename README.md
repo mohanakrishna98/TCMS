@@ -126,10 +126,30 @@ The numbered `.sql` files are run in the Supabase SQL Editor, in order:
 2. `02_current_rls_policies.sql`: row-level security policies
 3. `03_add_priority_column.sql`: defect priority
 4. `04_workspace_invites.sql`: invites for people who don't have an account yet
+5. `05_workspace_roles.sql`: what each workspace role may do, and no automatic admin for new accounts
+
+What someone can do depends on their role in each workspace:
+
+| Role | Can do |
+| --- | --- |
+| Owner | Everything, including members and settings |
+| Member | View and edit projects, releases, test cases and defects |
+| Viewer | View only |
+| Custom role | Same as Member, limited by the permissions set for it in Settings |
 
 These files do not yet cover everything a **new** Supabase project needs. Before running file 2, create the `teams` and `team_members` tables. The app also expects `isArchived` columns on teams, projects and releases, and the functions `delete_workspace_force`, `delete_project_force` and `delete_release_force`.
 
 The activity log is stored in Firebase Firestore, configured in `firebase-applet-config.json` with rules in `firestore.rules`.
+
+## Deploy to Render
+
+`render.yaml` describes the app as a free static site.
+
+1. In Render, choose **New > Blueprint**, connect this repository and apply it. Render builds the app and gives it a link. It deploys again after every change to `main`.
+2. In Supabase, open **Authentication > URL Configuration**. Set **Site URL** to the Render link, and add `<Render link>/**` to **Redirect URLs**.
+3. In Supabase, open **Authentication > Emails**. If a template contains a fixed address, replace it with the Render link.
+
+To use another Supabase project, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Render and deploy again. Never add the service role key: everything in a static site is public.
 
 ## Commands
 

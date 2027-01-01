@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { NavLink, Outlet, useParams, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, BookOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useQA } from '../context/QAContext';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 
 import { useSettings } from '../context/SettingsContext';
@@ -11,7 +12,8 @@ export default function Layout() {
   const { projects, releases } = useQA();
   const { releaseId } = useParams();
   const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
+  const { user, signOut } = useAuth();
+  const { role, viewTestCases, viewDefects, canManageAnySettings } = useWorkspaceRole(releaseId);
   const { settings } = useSettings();
   const { teams, rlsError } = useWorkspace();
 
@@ -65,7 +67,7 @@ export default function Layout() {
   
   
   
-  const isProfileHidden = settings?.profileRestriction === 'hidden' && !profile?.permissions?.manageSettings;
+  const isProfileHidden = settings?.profileRestriction === 'hidden' && !canManageAnySettings;
   
   // State for expanded projects in sidebar
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() => {
@@ -99,10 +101,10 @@ export default function Layout() {
   const navItems = [];
   if (releaseId) {
     navItems.push({ to: `/${releaseId}/planning`, icon: <LayoutDashboard size={20} />, label: 'Test Planning' });
-    if (profile?.permissions?.viewTestCases !== false) {
+    if (viewTestCases) {
       navItems.push({ to: `/${releaseId}/cases`, icon: <FileSpreadsheet size={20} />, label: 'Test Cases' });
     }
-    if (profile?.permissions?.viewDefects !== false) {
+    if (viewDefects) {
       navItems.push({ to: `/${releaseId}/defects`, icon: <Bug size={20} />, label: 'Defects' });
     }
   }
@@ -283,7 +285,7 @@ export default function Layout() {
         </nav>
         
         <div className="pt-4 border-t border-slate-800 mt-4">
-          {profile?.permissions?.manageSettings && (
+          {canManageAnySettings && (
             <NavLink 
               to="/settings"
               className={({ isActive }) =>
@@ -314,7 +316,7 @@ export default function Layout() {
                 </div>
                 <div className="text-base text-slate-200 truncate">
                   <div className="font-medium truncate">{user?.displayName || 'User'}</div>
-                  <div className="text-sm text-slate-500 truncate capitalize">{profile?.role || 'User'}</div>
+                  <div className="text-sm text-slate-500 truncate capitalize">{role || 'No workspace'}</div>
                 </div>
               </div>
             ) : (
@@ -324,7 +326,7 @@ export default function Layout() {
                 </div>
                 <div className="text-base text-slate-200 truncate">
                   <div className="font-medium truncate">{user?.displayName || 'User'}</div>
-                  <div className="text-sm text-slate-500 truncate capitalize">{profile?.role || 'User'}</div>
+                  <div className="text-sm text-slate-500 truncate capitalize">{role || 'No workspace'}</div>
                 </div>
               </NavLink>
             )}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSessionSecurity, LOGIN_NOTICE_STORAGE_KEY } from '../context/SessionSecurityContext';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 import { logSecurityEvent } from '../lib/auditLogger';
 import { Lock, ShieldCheck, LogOut, AlertCircle, Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
@@ -14,6 +15,7 @@ export default function InactivityLockModal() {
     remainingUnlockAttempts
   } = useSessionSecurity();
   const { user, profile, signOut, resetPassword } = useAuth();
+  const { role } = useWorkspaceRole();
 
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -156,7 +158,7 @@ export default function InactivityLockModal() {
               <div className="text-xs text-slate-400 truncate">{user?.email}</div>
             </div>
             <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 uppercase tracking-wider">
-              {profile?.role || 'Member'}
+              {role || 'Member'}
             </span>
           </div>
 

@@ -2,6 +2,7 @@ import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
 import { useSettings } from '../context/SettingsContext';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Defect, DefectSeverity, DefectStatus, TestCase } from '../types';
@@ -16,12 +17,9 @@ import AttachmentViewerModal from '../components/AttachmentViewerModal';
 
 export default function Defects() {
   const { releaseId } = useParams();
-  const { defects, testCases, addDefect, updateDefect, deleteDefect, updateTestCase } = useQA();
-  const { settings } = useSettings();
-  const { profile } = useAuth();
-  const { teamMembers: workspaceMembers } = useWorkspace();
+  const { viewDefects } = useWorkspaceRole(releaseId);
 
-  if (profile?.permissions?.viewDefects === false) {
+  if (!viewDefects) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-50">
         <div className="text-center p-8 bg-white rounded-xl shadow-sm border border-slate-200">
@@ -32,6 +30,17 @@ export default function Defects() {
       </div>
     );
   }
+
+  return <DefectsPage />;
+}
+
+function DefectsPage() {
+  const { releaseId } = useParams();
+  const { defects, testCases, addDefect, updateDefect, deleteDefect, updateTestCase } = useQA();
+  const { settings } = useSettings();
+  const { canEdit } = useWorkspaceRole(releaseId);
+  const { profile } = useAuth();
+  const { teamMembers: workspaceMembers } = useWorkspace();
 
   const hiddenColumns = settings?.defectsHiddenColumns || [];
   const [search, setSearch] = useState('');
@@ -401,13 +410,15 @@ export default function Defects() {
           
             
           
-          <button 
-            onClick={handleOpenNew}
-            className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center text-sm"
-          >
-            <Plus size={18} className="mr-2" />
-            Report Defect
-          </button>
+          {canEdit && (
+            <button
+              onClick={handleOpenNew}
+              className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center text-sm"
+            >
+              <Plus size={18} className="mr-2" />
+              Report Defect
+            </button>
+          )}
         </div>
       </div>
 
@@ -457,9 +468,11 @@ export default function Defects() {
                 style={{ display: 'none' }} 
                 onChange={handleImportFile} 
               />
-              <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
-                <Upload size={16} className="mr-1.5" /> Import
-              </button>
+              {canEdit && (
+                <button onClick={() => fileInputRef.current?.click()} className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium">
+                  <Upload size={16} className="mr-1.5" /> Import
+                </button>
+              )}
               <button 
                 onClick={handleExportCSV} 
                 className="px-3 py-2 border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 transition-colors flex items-center text-sm font-medium" 
@@ -560,6 +573,7 @@ export default function Defects() {
                   {!hiddenColumns.includes('Assigned To') && (
                     <td className="px-2 py-3 whitespace-nowrap align-top text-center">
                       <select
+                        disabled={!canEdit}
                         value={getSelectedAssigneeValue(defect.assignedTo)}
                         onChange={(e) => updateDefect(defect.id, { assignedTo: e.target.value })}
                         className={`w-full max-w-[140px] text-xs rounded-md border transition-all cursor-pointer truncate py-1 px-2 focus:ring-2 focus:ring-blue-500 focus:outline-none ${
@@ -595,6 +609,7 @@ export default function Defects() {
                   {!hiddenColumns.includes('Status') && (
                     <td className="px-2 py-3 whitespace-nowrap align-top text-center">
                       <select
+                        disabled={!canEdit}
                         value={defect.status}
                         onChange={(e) => handleDefectStatusChange(defect, e.target.value as DefectStatus)}
                         className={`text-xs font-semibold uppercase tracking-wide rounded-full px-2.5 py-0.5 border-0 cursor-pointer focus:ring-0 ${statusColors[defect.status]}`}
@@ -609,14 +624,16 @@ export default function Defects() {
                     </td>
                   )}
                   <td className="px-2 py-3 whitespace-nowrap text-right text-sm font-medium align-top">
-                    <div className="flex items-center justify-end space-x-3">
-                      <button onClick={() => handleOpenEdit(defect)} className="text-slate-400 hover:text-blue-500 p-1">
-                        <Edit2 size={16} />
-                      </button>
-                      <button onClick={() => deleteDefect(defect.id)} className="text-slate-400 hover:text-red-500 p-1">
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    {canEdit && (
+                      <div className="flex items-center justify-end space-x-3">
+                        <button onClick={() => handleOpenEdit(defect)} className="text-slate-400 hover:text-blue-500 p-1">
+                          <Edit2 size={16} />
+                        </button>
+                        <button onClick={() => deleteDefect(defect.id)} className="text-slate-400 hover:text-red-500 p-1">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQA } from '../context/QAContext';
-import { useAuth } from '../context/AuthContext';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
@@ -28,10 +28,8 @@ export default function Dashboard() {
   const { releaseId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { profile } = useAuth();
   
-  const canViewTestCases = profile?.permissions?.viewTestCases !== false;
-  const canViewDefects = profile?.permissions?.viewDefects !== false;
+  const { canEdit, viewTestCases: canViewTestCases, viewDefects: canViewDefects } = useWorkspaceRole(releaseId);
 
   // Filter states - Default to 'all'
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('all');
@@ -716,7 +714,7 @@ export default function Dashboard() {
                 Test Plan Document: <span className="text-blue-600 font-bold">{currentRelease.name}</span>
               </h3>
             </div>
-            {!isEditingPlan ? (
+            {!canEdit ? null : !isEditingPlan ? (
               <button 
                 id="edit-test-plan-btn"
                 onClick={() => setIsEditingPlan(true)}

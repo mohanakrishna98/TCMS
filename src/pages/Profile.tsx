@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { supabase } from '../lib/supabase';
@@ -21,7 +22,7 @@ export default function Profile() {
   const [erasingAccount, setErasingAccount] = useState(false);
 
   const restriction = settings.profileRestriction || 'none';
-  const isAdmin = profile?.permissions?.manageSettings;
+  const { role, canManageAnySettings: isAdmin } = useWorkspaceRole();
 
   // Admins bypass profile restrictions
   const isHidden = !isAdmin && restriction === 'hidden';
@@ -145,15 +146,6 @@ export default function Profile() {
         details: { reason: 'User requested self-service GDPR Article 17 account erasure' }
       });
 
-      // Invoke deletion backend endpoint or fallback
-      try {
-        await fetch('/api/delete-user', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: user.id }),
-        });
-      } catch (_) {}
-
       await supabase.from('team_members').delete().eq('userId', user.id);
       await supabase.from('users').delete().eq('id', user.id);
       await signOut();
@@ -181,7 +173,7 @@ export default function Profile() {
             <h2 className="text-xl font-bold text-slate-800">{profile?.displayName || 'User'}</h2>
             <div className="text-sm text-slate-500">{user?.email}</div>
             <div className="inline-block text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md mt-1">
-              {profile?.role || 'Member'}
+              {role || 'No workspace'}
             </div>
           </div>
         </div>
