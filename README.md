@@ -1,4 +1,4 @@
-# QA Buddy - Your Test Maintenance Application
+# QA Buddy - Your Test Management Application
 
 QA Buddy is a test case management system (TCMS). Teams use it to plan releases, write and run test cases, track defects, and see how ready a release is.
 

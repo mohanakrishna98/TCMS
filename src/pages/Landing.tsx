@@ -154,7 +154,7 @@ export default function Landing() {
                 QA Buddy
               </span>
               <span className={`hidden sm:block text-[11px] font-medium -mt-1 whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Your Test Maintenance Application
+                Your Test Management Application
               </span>
             </div>
           </div>
