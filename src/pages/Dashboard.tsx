@@ -263,7 +263,7 @@ export default function Dashboard() {
       };
     }
     return {
-      title: 'System Overview',
+      title: 'Dashboard',
       subtitle: 'Comprehensive overview across all workspaces, projects, and releases.',
     };
   }, [selectedWorkspaceId, selectedProjectId, selectedReleaseId, releases, projects, teams]);
