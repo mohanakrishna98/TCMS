@@ -1,112 +1,95 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { AppSettings, AppRole } from '../types';
 import { useAuth } from './AuthContext';
+import { useWorkspace } from './WorkspaceContext';
+
+type Settings = AppSettings['data'];
 
 interface SettingsContextType {
-  settings: AppSettings['data'];
-  roles: AppRole[];
+  /** Settings of one workspace */
+  settingsFor: (teamId?: string) => Settings;
+  /** Custom roles of one workspace. Owner, Member and Viewer always exist. */
+  rolesFor: (teamId?: string) => AppRole[];
+  /** Read-only roles from older versions, such as Admin, that members may still have */
+  sharedRoles: AppRole[];
   loading: boolean;
-  updateSettings: (updates: Partial<AppSettings['data']>) => Promise<void>;
-  createRole: (name: string, permissions: AppRole['permissions']) => Promise<void>;
+  updateSettings: (teamId: string, updates: Partial<Settings>) => Promise<void>;
+  createRole: (teamId: string, name: string, permissions: AppRole['permissions']) => Promise<void>;
   updateRole: (id: string, updates: Partial<AppRole>) => Promise<void>;
   deleteRole: (id: string) => Promise<void>;
 }
 
-const defaultSettings = {
+const defaultSettings: Settings = {
   testCasesHiddenColumns: [],
   defectsHiddenColumns: [],
-  profileRestriction: 'none' as const,
-  archivedWorkspaces: [],
-  archivedProjects: [],
-  archivedReleases: []
+  profileRestriction: 'none',
 };
 
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
-  const [settings, setSettings] = useState<AppSettings['data']>(defaultSettings);
+  const { myRoles } = useWorkspace();
+  const [rows, setRows] = useState<AppSettings[]>([]);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Loaded again when someone joins or creates a workspace
+  const teamIds = Object.keys(myRoles).sort().join();
   useEffect(() => {
-    fetchSettingsAndRoles();
-  }, [user?.id]);
-
-  const fetchSettingsAndRoles = async () => {
-    try {
-      // Fetch settings
-      const { data: settingsData, error: settingsError } = await supabase.from('settings').select('*').eq('type', 'global').single();
-      if (settingsData && settingsData.data) {
-        setSettings({ ...defaultSettings, ...settingsData.data });
-      } else if (settingsError && !settingsError.message.includes('relation "settings" does not exist')) {
-         console.warn("Could not load settings:", settingsError);
-      }
-
-      
-      // Fetch roles
-      const { data: rolesData, error: rolesError } = await supabase.from('roles').select('*').order('name');
-      
-      if (rolesData && rolesData.length > 0) {
-        setRoles(rolesData);
-      } else {
-        // Fallback to default roles if table is empty or missing
-        setRoles([
-          {
-            id: 'role-1',
-            name: 'Admin',
-            permissions: { manageSettings: true, manageTeam: true, viewTestCases: true, viewDefects: true, editProfile: true }
-          },
-          {
-            id: 'role-2',
-            name: 'Member',
-            permissions: { manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: true }
-          },
-          {
-            id: 'role-3',
-            name: 'Viewer',
-            permissions: { manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: false }
-          }
-        ]);
-      }
-
-    } catch (err: any) {
-      if (err?.message?.includes('Failed to fetch') || String(err).includes('Failed to fetch')) {
-        console.warn('Network issue fetching settings/roles (using default cache):', err?.message);
-      } else {
-        console.warn('Issue fetching settings/roles:', err);
-      }
-    } finally {
+    if (!user) {
+      setRows([]);
+      setRoles([]);
       setLoading(false);
+      return;
     }
-  };
+    let current = true;
+    (async () => {
+      const [s, r] = await Promise.all([
+        supabase.from('settings').select('*'),
+        supabase.from('roles').select('*').order('name'),
+      ]);
+      if (!current) return;
+      if (s.error) console.warn('Could not load settings:', s.error.message);
+      else setRows(s.data);
+      if (r.error) console.warn('Could not load roles:', r.error.message);
+      else setRoles(r.data);
+      setLoading(false);
+    })();
+    return () => { current = false; };
+  }, [user?.id, teamIds]);
 
-  const updateSettings = async (updates: Partial<AppSettings['data']>) => {
-    const newSettings = { ...settings, ...updates };
-    setSettings(newSettings); // Optimistic UI
-    try {
-      const { error } = await supabase.from('settings').upsert({ type: 'global', data: newSettings }, { onConflict: 'type' });
-      if (error) {
-         console.error("Supabase error updating settings:", error);
-         alert("Failed to update settings in database: " + error.message + "\n\nPlease make sure the 'settings' table exists and has RLS policies allowing updates.");
-      }
-    } catch (err) {
-      console.error("Failed to update settings:", err);
-      // Revert optimism if needed (not doing for simplicity)
-    }
-  };
+  // Kept as stable objects, so pages can tell when the settings really change
+  const settingsByTeam = useMemo(() => {
+    const shared = rows.find(s => !s.teamId && s.type === 'global');
+    const byTeam: Record<string, Settings> = { '': { ...defaultSettings, ...shared?.data } };
+    rows.forEach(s => { if (s.teamId) byTeam[s.teamId] = { ...defaultSettings, ...s.data }; });
+    return byTeam;
+  }, [rows]);
 
-  const createRole = async (name: string, permissions: AppRole['permissions']) => {
-    const { data, error } = await supabase.from('roles').insert({ name, permissions }).select().single();
+  const settingsFor = (teamId?: string) => settingsByTeam[teamId || ''] || settingsByTeam[''];
+  const rolesFor = (teamId?: string) => teamId ? roles.filter(r => r.teamId === teamId) : [];
+  const sharedRoles = roles.filter(r => !r.teamId);
+
+  const updateSettings = async (teamId: string, updates: Partial<Settings>) => {
+    const { data, error } = await supabase.from('settings')
+      .upsert({ teamId, type: 'workspace', data: { ...settingsFor(teamId), ...updates } }, { onConflict: 'teamId' })
+      .select().single();
     if (error) throw error;
-    if (data) setRoles(prev => [...prev, data]);
+    setRows(prev => [...prev.filter(s => s.teamId !== teamId), data]);
+  };
+
+  const createRole = async (teamId: string, name: string, permissions: AppRole['permissions']) => {
+    const { data, error } = await supabase.from('roles').insert({ teamId, name, permissions }).select().single();
+    if (error) throw error;
+    setRoles(prev => [...prev, data]);
   };
 
   const updateRole = async (id: string, updates: Partial<AppRole>) => {
     const { data, error } = await supabase.from('roles').update(updates).eq('id', id).select().single();
     if (error) throw error;
-    if (data) setRoles(prev => prev.map(r => r.id === id ? data : r));
+    setRoles(prev => prev.map(r => r.id === id ? data : r));
   };
 
   const deleteRole = async (id: string) => {
@@ -116,7 +99,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   return (
-    <SettingsContext.Provider value={{ settings, roles, loading, updateSettings, createRole, updateRole, deleteRole }}>
+    <SettingsContext.Provider value={{ settingsFor, rolesFor, sharedRoles, loading, updateSettings, createRole, updateRole, deleteRole }}>
       {children}
     </SettingsContext.Provider>
   );

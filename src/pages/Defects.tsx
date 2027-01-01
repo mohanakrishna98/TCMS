@@ -37,12 +37,12 @@ export default function Defects() {
 function DefectsPage() {
   const { releaseId } = useParams();
   const { defects, testCases, addDefect, updateDefect, deleteDefect, updateTestCase } = useQA();
-  const { settings } = useSettings();
-  const { canEdit } = useWorkspaceRole(releaseId);
+  const { settingsFor } = useSettings();
+  const { canEdit, teamId } = useWorkspaceRole(releaseId);
   const { profile } = useAuth();
   const { teamMembers: workspaceMembers } = useWorkspace();
 
-  const hiddenColumns = settings?.defectsHiddenColumns || [];
+  const hiddenColumns = settingsFor(teamId).defectsHiddenColumns;
   const [search, setSearch] = useState('');
   const [filterFunctionality, setFilterFunctionality] = useState('');
   const [filterAssignedTo, setFilterAssignedTo] = useState('');
@@ -815,6 +815,7 @@ function DefectsPage() {
                     imageUrls={modalImages} 
                     onChange={setModalImages} 
                     folder="defects"
+                    teamId={teamId}
                     itemTitle={editingDefect?.title || 'Defect Attachments'}
                   />
                 </div>

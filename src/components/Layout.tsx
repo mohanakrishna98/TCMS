@@ -23,8 +23,8 @@ export default function Layout() {
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
   const displayName = profile?.displayName || user?.email || 'User';
-  const { role, viewTestCases, viewDefects, canManageAnySettings } = useWorkspaceRole(releaseId);
-  const { settings } = useSettings();
+  const { role, teamId, viewTestCases, viewDefects, canManageAnySettings } = useWorkspaceRole(releaseId);
+  const { settingsFor } = useSettings();
   const { teams, rlsError } = useWorkspace();
 
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -77,7 +77,7 @@ export default function Layout() {
   
   
   
-  const isProfileHidden = settings?.profileRestriction === 'hidden' && !canManageAnySettings;
+  const isProfileHidden = settingsFor(teamId).profileRestriction === 'hidden' && !canManageAnySettings;
   
   // State for expanded projects in sidebar
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() => {

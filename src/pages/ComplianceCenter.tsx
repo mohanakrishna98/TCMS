@@ -364,7 +364,7 @@ export default function ComplianceCenter() {
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
                   <span className="font-medium text-slate-700">Art. 17 Erasure</span>
-                  <span className="text-right text-slate-600">Account removal on the Profile page</span>
+                  <span className="text-right text-slate-600">Delete your account on the Profile page</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
                   <span className="font-medium text-slate-700">Art. 20 Portability</span>

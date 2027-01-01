@@ -39,12 +39,12 @@ function TestCasesPage() {
   const { releaseId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { testCases, defects, addTestCase, updateTestCase, deleteTestCase } = useQA();
-  const { settings } = useSettings();
-  const { canEdit } = useWorkspaceRole(releaseId);
+  const { settingsFor } = useSettings();
+  const { canEdit, teamId } = useWorkspaceRole(releaseId);
   const { profile } = useAuth();
   const { teamMembers: workspaceMembers } = useWorkspace();
 
-  const hiddenColumns = settings?.testCasesHiddenColumns || [];
+  const hiddenColumns = settingsFor(teamId).testCasesHiddenColumns;
   const [search, setSearch] = useState('');
   const [filterFunctionality, setFilterFunctionality] = useState('');
   const [filterAssignedTo, setFilterAssignedTo] = useState('');
@@ -961,6 +961,7 @@ function TestCasesPage() {
                     imageUrls={modalImages} 
                     onChange={setModalImages} 
                     folder="test_cases"
+                    teamId={teamId}
                     itemTitle={editingCase?.title || 'Test Case Attachments'}
                   />
                 </div>

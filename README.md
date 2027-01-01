@@ -129,6 +129,7 @@ The numbered `.sql` files are run in the Supabase SQL Editor, in order:
 5. `05_workspace_roles.sql`: what each workspace role may do, and no automatic admin for new accounts
 6. `06_audit_log.sql`: audit log that the database fills in itself, protected with SHA-256
 7. `07_secure_delete_functions.sql`: only a workspace's owner or manager may delete its projects and releases
+8. `08_workspace_isolation.sql`: roles and settings for each workspace, account deletion, and private images
 
 What someone can do depends on their role in each workspace:
 
@@ -137,7 +138,7 @@ What someone can do depends on their role in each workspace:
 | Owner | Everything, including members and settings |
 | Member | View and edit projects, releases, test cases and defects |
 | Viewer | View only |
-| Custom role | Same as Member, limited by the permissions set for it in Settings |
+| Custom role | Same as Member, limited by the permissions set for it in that workspace's Settings |
 
 These files do not yet cover everything a **new** Supabase project needs. Before running file 2, create the `teams` and `team_members` tables. The app also expects `isArchived` columns on teams, projects and releases, and the function `delete_workspace_force`.
 

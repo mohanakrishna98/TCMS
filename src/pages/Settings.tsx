@@ -10,16 +10,28 @@ import { supabase } from '../lib/supabase';
 
 export default function Settings() {
   const { profile, refreshProfile } = useAuth();
-  const { settings, updateSettings, roles, createRole, updateRole, deleteRole } = useSettings();
+  const { settingsFor, rolesFor, updateSettings, createRole, updateRole, deleteRole } = useSettings();
   const { activeTeam, addTeamMember, updateTeamMemberRole, loading: workspaceLoading, teams: allTeams } = useWorkspace();
   // Members can only be managed in workspaces this person owns.
-  const { canManageAnySettings, ownedTeams: teams } = useWorkspaceRole();
-  const customRoles = roles.filter(r => !['member', 'admin', 'owner', 'viewer', 'user', 'manager'].includes(r.name.toLowerCase()));
+  const { canManageAnySettings, ownedTeams: teams, settingsTeams } = useWorkspaceRole();
+
+  // Roles and settings belong to one workspace at a time
+  const [chosenTeamId, setChosenTeamId] = useState('');
+  const settingsTeamId = (settingsTeams.find(t => t.id === chosenTeamId)
+    || settingsTeams.find(t => t.id === activeTeam?.id) || settingsTeams[0])?.id || '';
+  const settings = settingsFor(settingsTeamId);
+  const roles = rolesFor(settingsTeamId);
   
   const [testCasesHiddenColumns, setTestCasesHiddenColumns] = useState<string[]>(settings.testCasesHiddenColumns || []);
   const [defectsHiddenColumns, setDefectsHiddenColumns] = useState<string[]>(settings.defectsHiddenColumns || []);
   const [profileRestriction, setProfileRestriction] = useState<'none'|'readonly'|'hidden'>(settings.profileRestriction || 'none');
   
+  useEffect(() => {
+    setTestCasesHiddenColumns(settings.testCasesHiddenColumns);
+    setDefectsHiddenColumns(settings.defectsHiddenColumns);
+    setProfileRestriction(settings.profileRestriction);
+  }, [settingsTeamId, settings]);
+
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
 
@@ -257,31 +269,41 @@ export default function Settings() {
   const handleSaveGlobal = async () => {
     setSaving(true);
     setSuccess(false);
-    await updateSettings({
-      testCasesHiddenColumns,
-      defectsHiddenColumns,
-      profileRestriction
-    });
-    setSaving(false);
-    setSuccess(true);
-    setTimeout(() => setSuccess(false), 3000);
+    try {
+      await updateSettings(settingsTeamId, {
+        testCasesHiddenColumns,
+        defectsHiddenColumns,
+        profileRestriction
+      });
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      alert('Could not save the settings: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveRole = async () => {
-    if (!editingRole?.name) return;
+    const name = editingRole?.name?.trim();
+    if (!editingRole || !name) return;
+    if (['owner', 'member', 'viewer', 'admin', 'super_admin', 'user', 'manager'].includes(name.toLowerCase())) {
+      alert(`"${name}" is a built-in role. Please choose another name.`);
+      return;
+    }
     try {
       if (editingRole.id) {
-        await updateRole(editingRole.id, editingRole);
+        await updateRole(editingRole.id, { name, permissions: editingRole.permissions });
       } else {
-        await createRole(editingRole.name, editingRole.permissions || {
+        await createRole(settingsTeamId, name, editingRole.permissions || {
           manageSettings: false, manageTeam: false, viewTestCases: true, viewDefects: true, editProfile: true
         });
       }
       setEditingRole(null);
       await refreshProfile();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert("Failed to save role. Make sure the database schema is updated.");
+      alert(err.code === '23505' ? 'This workspace already has a role with that name.' : 'Could not save the role: ' + err.message);
     }
   };
 
@@ -294,7 +316,19 @@ export default function Settings() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
-      <p className="text-sm text-slate-500">Manage global application settings and access control.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">Manage settings and custom roles. Each workspace has its own.</p>
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          Workspace
+          <select
+            value={settingsTeamId}
+            onChange={(e) => setChosenTeamId(e.target.value)}
+            className="border border-slate-300 rounded-md px-3 py-2 text-sm bg-white focus:ring-blue-500 focus:border-blue-500"
+          >
+            {settingsTeams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+      </div>
 
       <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
         <div className="p-6 border-b border-slate-200">
@@ -509,10 +543,10 @@ export default function Settings() {
                                 >
                                   <option value="member">Member</option>
                                   <option value="viewer">Viewer</option>
-                                  {customRoles.map(r => (
+                                  {rolesFor(w.teamId).map(r => (
                                     <option key={r.id} value={r.name}>{r.name}</option>
                                   ))}
-                                  {!['member', 'viewer'].includes(w.role) && !customRoles.some(r => r.name === w.role) && (
+                                  {!['member', 'viewer'].includes(w.role) && !rolesFor(w.teamId).some(r => r.name === w.role) && (
                                     <option value={w.role}>{w.role}</option>
                                   )}
                                 </select>
@@ -576,7 +610,7 @@ export default function Settings() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Target Workspace</label>
                 <select
                   value={inviteTargetTeamId || teams[0]?.id || ''}
-                  onChange={(e) => setInviteTargetTeamId(e.target.value)}
+                  onChange={(e) => { setInviteTargetTeamId(e.target.value); setInviteRole('member'); }}
                   className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white"
                 >
                   {teams.map(t => (
@@ -596,7 +630,7 @@ export default function Settings() {
                   <option value="member">Workspace Member</option>
                   <option value="owner">Workspace Owner</option>
                   <option value="viewer">Workspace Viewer</option>
-                  {roles.filter(r => !['member', 'admin', 'owner', 'viewer', 'user', 'manager'].includes(r.name.toLowerCase())).map(r => (
+                  {rolesFor(inviteTargetTeamId || teams[0]?.id).map(r => (
                     <option key={r.id} value={r.name}>{r.name}</option>
                   ))}
                 </select>
@@ -707,15 +741,7 @@ export default function Settings() {
         
         <div className="p-6">
           {roles.length === 0 ? (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-md flex items-start">
-              <AlertCircle size={20} className="text-amber-600 mt-0.5 mr-3 flex-shrink-0" />
-              <div>
-                <h4 className="text-sm font-medium text-amber-800">Database Setup Required</h4>
-                <p className="text-sm text-amber-700 mt-1">
-                  To use custom roles and permissions, you must run the provided SQL updates in your Supabase SQL Editor. 
-                </p>
-              </div>
-            </div>
+            <p className="text-sm text-slate-500">This workspace has no custom roles. Owner, Member and Viewer are always available.</p>
           ) : (
             <div className="space-y-4">
               {roles.map(role => (
@@ -732,7 +758,7 @@ export default function Settings() {
                     </div>
                     <div className="flex space-x-2">
                       <button onClick={() => setEditingRole(role)} className="p-1.5 text-slate-400 hover:text-blue-600 transition-colors"><Edit2 size={16} /></button>
-                      <button onClick={() => deleteRole(role.id)} className="p-1.5 text-slate-400 hover:text-red-600 transition-colors"><Trash2 size={16} /></button>
+                      <button onClick={() => deleteRole(role.id).catch(err => alert('Could not delete the role: ' + err.message))} className="p-1.5 text-slate-400 hover:text-red-600 transition-colors"><Trash2 size={16} /></button>
                     </div>
                   </div>
               ))}
@@ -758,7 +784,7 @@ export default function Settings() {
                   value={editingRole.name} 
                   onChange={e => setEditingRole({ ...editingRole, name: e.target.value })}
                   className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="e.g. Viewer, Editor, Manager"
+                  placeholder="e.g. Editor, Developer, Client"
                 />
               </div>
               

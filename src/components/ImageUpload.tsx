@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Upload, X, Loader2, Image as ImageIcon, Eye, Download } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { deleteImages, useImageLinks } from '../lib/images';
 import imageCompression from 'browser-image-compression';
 import AttachmentViewerModal from './AttachmentViewerModal';
 
@@ -8,6 +9,8 @@ interface ImageUploadProps {
   imageUrls?: string[];
   onChange: (urls: string[]) => void;
   folder?: string;
+  /** Workspace the images belong to. Only its members can open them. */
+  teamId?: string;
   maxImages?: number;
   itemTitle?: string;
 }
@@ -16,6 +19,7 @@ export default function ImageUpload({
   imageUrls = [], 
   onChange, 
   folder = 'attachments', 
+  teamId,
   maxImages = 5,
   itemTitle = 'Attachment Preview'
 }: ImageUploadProps) {
@@ -23,6 +27,8 @@ export default function ImageUpload({
   const [progress, setProgress] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const links = useImageLinks(imageUrls);
+  const unsaved = useRef(new Set<string>());
 
   // Helper to convert File to base64 data URL reliably
   const readFileAsDataUrl = (file: File): Promise<string> => {
@@ -74,16 +80,16 @@ export default function ImageUpload({
       for (let i = 0; i < filesToUpload.length; i++) {
         const file = filesToUpload[i];
         const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '')}`;
-        const filePath = `${folder}/${fileName}`;
+        const filePath = `${teamId}/${folder}/${fileName}`;
 
         let finalUrl: string | null = null;
         try {
-          const { error } = await supabase.storage.from('images').upload(filePath, file);
+          const { error } = teamId
+            ? await supabase.storage.from('images').upload(filePath, file)
+            : { error: true };
           if (!error) {
-            const { data } = supabase.storage.from('images').getPublicUrl(filePath);
-            if (data?.publicUrl) {
-              finalUrl = data.publicUrl;
-            }
+            finalUrl = filePath;
+            unsaved.current.add(filePath);
           }
         } catch {
           // Supabase storage bucket error, continue to base64 fallback
@@ -109,20 +115,12 @@ export default function ImageUpload({
     }
   };
 
-  const handleRemove = async (indexToRemove: number) => {
+  const handleRemove = (indexToRemove: number) => {
     const urlToRemove = imageUrls[indexToRemove];
     onChange(imageUrls.filter((_, i) => i !== indexToRemove));
     
-    try {
-      if (urlToRemove && urlToRemove.includes('supabase.co/storage/v1/object/public/images/')) {
-        const pathMatch = urlToRemove.match(/images\/(.+)$/);
-        if (pathMatch && pathMatch[1]) {
-           await supabase.storage.from('images').remove([pathMatch[1]]);
-        }
-      }
-    } catch (err) {
-      console.warn('Error removing file from storage:', err);
-    }
+    // Saved images are deleted when the form is saved, so that Cancel still works
+    if (unsaved.current.delete(urlToRemove)) deleteImages([urlToRemove]);
   };
 
   const openViewer = (index: number) => {
@@ -162,7 +160,7 @@ export default function ImageUpload({
     <div className="space-y-3">
       {imageUrls.length > 0 && (
         <div className="flex flex-wrap gap-3">
-          {imageUrls.map((url, index) => (
+          {links.map((url, index) => (
             <div 
               key={index} 
               className="relative group rounded-lg border border-slate-200 overflow-hidden bg-slate-50 w-24 h-24 flex-shrink-0 shadow-sm transition-all hover:border-blue-400"
@@ -174,7 +172,7 @@ export default function ImageUpload({
                 className="w-full h-full block focus:outline-none"
                 title="Click to view attachment full size"
               >
-                <img src={url} alt={`Attachment ${index + 1}`} className="w-full h-full object-cover" />
+                <img src={url || undefined} alt={`Attachment ${index + 1}`} className="w-full h-full object-cover" />
               </button>
 
               {/* Action buttons overlaid on hover */}

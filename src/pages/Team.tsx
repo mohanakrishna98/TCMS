@@ -28,10 +28,9 @@ export default function Team() {
     getMemberActivationLink,
     removeTeamMember 
   } = useWorkspace();
-  const { settings, updateSettings } = useSettings();
   const [showArchived, setShowArchived] = useState(false);
   
-  const { roles } = useSettings();
+  const customRoles = useSettings().rolesFor(activeTeam?.id);
   
   const [newTeamName, setNewTeamName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -376,7 +375,7 @@ export default function Team() {
                     <option value="member">Workspace Member</option>
                     <option value="owner">Workspace Owner</option>
                     <option value="viewer">Workspace Viewer</option>
-                    {roles.filter(r => !['member', 'admin', 'owner', 'viewer', 'user', 'manager'].includes(r.name.toLowerCase())).map(r => (
+                    {customRoles.map(r => (
                       <option key={r.id} value={r.name}>{r.name}</option>
                     ))}
                   </select>
@@ -554,7 +553,7 @@ export default function Team() {
                                         <option value="member">👤 Member</option>
                                         <option value="owner">👑 Owner</option>
                                         <option value="viewer">👁️ Viewer</option>
-                                        {roles.filter(r => !['member', 'admin', 'owner', 'viewer', 'user', 'manager'].includes(r.name.toLowerCase())).map(r => (
+                                        {customRoles.map(r => (
                                           <option key={r.id} value={r.name}>{r.name}</option>
                                         ))}
                                       </select>

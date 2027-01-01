@@ -8,8 +8,8 @@ import { logAppEvent } from '../lib/auditLogger';
 import ConfirmModal from '../components/ConfirmModal';
 
 export default function Profile() {
-  const { profile, user, signOut } = useAuth();
-  const { settings } = useSettings();
+  const { profile, user } = useAuth();
+  const { settingsFor } = useSettings();
   
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [saving, setSaving] = useState(false);
@@ -21,8 +21,8 @@ export default function Profile() {
   const [showErasureConfirm, setShowErasureConfirm] = useState(false);
   const [erasingAccount, setErasingAccount] = useState(false);
 
-  const restriction = settings.profileRestriction || 'none';
-  const { role, canManageAnySettings: isAdmin } = useWorkspaceRole();
+  const { role, teamId, canManageAnySettings: isAdmin } = useWorkspaceRole();
+  const restriction = settingsFor(teamId).profileRestriction;
 
   // Admins bypass profile restrictions
   const isHidden = !isAdmin && restriction === 'hidden';
@@ -106,18 +106,16 @@ export default function Profile() {
     }
   };
 
-  // GDPR Article 17: Right to Erasure
+  // Deletes the login too, see 08_workspace_isolation.sql
   const handleConfirmAccountErasure = async () => {
     if (!user) return;
     setErasingAccount(true);
     try {
-      await logAppEvent('GDPR_ACCOUNT_ERASURE_INVOKED', 'compliance', 'critical', { reason: 'User requested self-service GDPR Article 17 account erasure' });
-
-      await supabase.from('team_members').delete().eq('userId', user.id);
-      await supabase.from('users').delete().eq('id', user.id);
-      await signOut();
+      const { error } = await supabase.rpc('delete_my_account');
+      if (error) throw error;
+      await supabase.auth.signOut({ scope: 'local' }); // the login no longer exists on the server
     } catch (err: any) {
-      alert("Failed to complete account erasure: " + err.message);
+      alert("Your account was not deleted. " + err.message);
       setErasingAccount(false);
       setShowErasureConfirm(false);
     }
@@ -235,10 +233,10 @@ export default function Profile() {
             <div>
               <h3 className="text-sm font-bold text-red-900 flex items-center gap-2">
                 <Trash2 size={16} className="text-red-600" />
-                Right to Erasure (GDPR Art. 17)
+                Delete Account
               </h3>
               <p className="text-xs text-red-700/80 mt-1">
-                Request permanent deletion and anonymization of your profile, personal credentials, and workspace memberships.
+                Permanently deletes your login, profile and workspace memberships, and unassigns your test cases and defects. The audit log keeps its past entries, including your email address.
               </p>
             </div>
 
@@ -248,7 +246,7 @@ export default function Profile() {
               className="w-full py-2 px-3 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Trash2 size={14} />
-              Request Account Erasure
+              Delete My Account
             </button>
           </div>
         </div>
@@ -257,9 +255,9 @@ export default function Profile() {
       {/* Account Erasure Confirmation Modal */}
       <ConfirmModal
         isOpen={showErasureConfirm}
-        title="Confirm Account Erasure (GDPR Art. 17)"
-        message={`Are you absolutely sure you want to permanently erase your account (${user?.email})? All your personal credentials, workspace assignments, and identity profiles will be irreversibly purged in compliance with data privacy standards.`}
-        confirmText={erasingAccount ? "Erasing Data..." : "Permanently Erase My Account"}
+        title="Delete your account?"
+        message={`This permanently deletes the login, profile and workspace memberships of ${user?.email}. Work you added stays in its workspace, and the audit log keeps its past entries, including your email address. This cannot be undone.`}
+        confirmText={erasingAccount ? "Deleting..." : "Delete My Account"}
         cancelText="Cancel"
         onConfirm={handleConfirmAccountErasure}
         onCancel={() => setShowErasureConfirm(false)}
