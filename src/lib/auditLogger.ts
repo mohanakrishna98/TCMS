@@ -1,253 +1,131 @@
-/**
- * Enterprise Audit Logging Engine
- * Standards Benchmark: SOC 2 Type II (CC7.2), ISO/IEC 27001:2022 (A.12.4), GDPR (Art. 30)
- */
+import { supabase } from './supabase';
 
-import { doc, setDoc, getDocs, collection, query, orderBy, limit } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+// The database records every data change by itself (see 06_audit_log.sql).
+// The app only reports events the database can't see, such as sign-ins.
 
 export type AuditCategory = 'authentication' | 'access_control' | 'data_mutation' | 'compliance' | 'security_policy';
 export type AuditSeverity = 'info' | 'warn' | 'critical';
 
 export interface AuditLogEntry {
+  seq: number;
   id: string;
-  timestamp: string;
-  actorId: string;
-  actorEmail?: string;
-  actorRole?: string;
+  createdAt: string;
+  teamId: string | null;
+  actorId: string | null;
+  actorEmail: string | null;
+  actorRole: string | null;
   action: string;
   category: AuditCategory;
   severity: AuditSeverity;
-  resourceType?: string;
-  resourceId?: string;
-  details?: Record<string, any> | string;
-  userAgent?: string;
+  resourceType: string | null;
+  resourceId: string | null;
+  details: Record<string, any>;
+  userAgent: string | null;
+  source: 'database' | 'app';
+  prevHash: string;
+  hash: string;
 }
 
-const LOCAL_STORAGE_KEY = 'qa_nexus_audit_logs_cache';
-
-// Pre-seeded baseline compliance events to demonstrate continuous monitoring to auditors
-const INITIAL_BASELINE_LOGS: AuditLogEntry[] = [
-  {
-    id: 'audit-baseline-001',
-    timestamp: new Date(Date.now() - 86400000 * 2).toISOString(),
-    actorId: 'system',
-    actorEmail: 'security@qanexus.corp',
-    actorRole: 'system',
-    action: 'SECURITY_BASELINE_INITIALIZED',
-    category: 'compliance',
-    severity: 'info',
-    resourceType: 'system',
-    resourceId: 'global',
-    details: { standard: 'SOC 2 & ISO 27001', controlCheck: 'Passed', encryption: 'TLS 1.3 / AES-256' },
-    userAgent: 'QA-Nexus-Compliance-Daemon/1.0'
-  },
-  {
-    id: 'audit-baseline-002',
-    timestamp: new Date(Date.now() - 86400000 * 1.5).toISOString(),
-    actorId: 'system',
-    actorEmail: 'security@qanexus.corp',
-    actorRole: 'system',
-    action: 'RBAC_POLICIES_VERIFIED',
-    category: 'access_control',
-    severity: 'info',
-    resourceType: 'security_policy',
-    resourceId: 'rbac_matrix_v1',
-    details: { rolesEvaluated: ['admin', 'qa_lead', 'member', 'viewer'], leastPrivilegeEnforced: true },
-    userAgent: 'QA-Nexus-Compliance-Daemon/1.0'
-  },
-  {
-    id: 'audit-baseline-003',
-    timestamp: new Date(Date.now() - 86400000 * 0.8).toISOString(),
-    actorId: 'system',
-    actorEmail: 'security@qanexus.corp',
-    actorRole: 'system',
-    action: 'INACTIVITY_LOCK_POLICY_ENABLED',
-    category: 'security_policy',
-    severity: 'info',
-    resourceType: 'session_manager',
-    resourceId: 'session_timeout',
-    details: { defaultInactivityMinutes: 15, shoulderSurfingProtection: 'Active' },
-    userAgent: 'QA-Nexus-Compliance-Daemon/1.0'
-  }
-];
-
-function getLocalAuditLogs(): AuditLogEntry[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(INITIAL_BASELINE_LOGS));
-      return INITIAL_BASELINE_LOGS;
-    }
-    return JSON.parse(raw);
-  } catch (e) {
-    return INITIAL_BASELINE_LOGS;
-  }
+export interface SecurityStatus {
+  log: { valid: boolean; checked: number; firstProblem: number | null; latestHash: string | null };
+  logLocked: boolean;
+  tablesNotRecorded: string[];
+  tablesWithoutRules: string[];
 }
 
-function saveLocalAuditLogs(logs: AuditLogEntry[]) {
+/** Records a sign-in, lock or privacy event. Never throws, so it can't block the action itself. */
+export async function logAppEvent(
+  action: string,
+  category: Exclude<AuditCategory, 'data_mutation'>,
+  severity: AuditSeverity = 'info',
+  details: Record<string, any> = {},
+): Promise<void> {
   try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(logs.slice(0, 500))); // Keep last 500 in cache
-  } catch (e) {
-    console.warn('Could not cache audit log in localStorage:', e);
-  }
-}
-
-/**
- * Log a security-relevant event to Firestore and local cache
- */
-export async function logSecurityEvent(entry: Omit<AuditLogEntry, 'id' | 'timestamp'> & { id?: string; timestamp?: string }): Promise<AuditLogEntry> {
-  const finalEntry: AuditLogEntry = {
-    id: entry.id || `audit-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-    timestamp: entry.timestamp || new Date().toISOString(),
-    actorId: entry.actorId || 'unknown_user',
-    actorEmail: entry.actorEmail || 'unknown@qanexus.corp',
-    actorRole: entry.actorRole || 'user',
-    action: entry.action,
-    category: entry.category,
-    severity: entry.severity,
-    resourceType: entry.resourceType || 'general',
-    resourceId: entry.resourceId || 'n/a',
-    details: entry.details || {},
-    userAgent: entry.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : 'Server'),
-  };
-
-  // 1. Save to local cache immediately for zero-latency UI updates
-  const existing = getLocalAuditLogs();
-  const updated = [finalEntry, ...existing.filter(item => item.id !== finalEntry.id)];
-  saveLocalAuditLogs(updated);
-
-  // 2. Persist to Firestore for immutable cloud audit trail
-  try {
-    const serializedDetails = typeof finalEntry.details === 'object' 
-      ? JSON.stringify(finalEntry.details).substring(0, 9900) 
-      : String(finalEntry.details || '').substring(0, 9900);
-
-    const firestorePayload = {
-      id: finalEntry.id,
-      timestamp: finalEntry.timestamp,
-      actorId: finalEntry.actorId,
-      actorEmail: finalEntry.actorEmail || '',
-      actorRole: finalEntry.actorRole || '',
-      action: finalEntry.action,
-      category: finalEntry.category,
-      severity: finalEntry.severity,
-      resourceType: finalEntry.resourceType || '',
-      resourceId: finalEntry.resourceId || '',
-      details: serializedDetails,
-      userAgent: (finalEntry.userAgent || '').substring(0, 500),
-    };
-
-    const docRef = doc(db, 'audit_logs', finalEntry.id);
-    await setDoc(docRef, firestorePayload);
+    const { error } = await supabase.rpc('log_app_event', {
+      p_action: action,
+      p_category: category,
+      p_severity: severity,
+      p_details: details,
+      p_user_agent: navigator.userAgent,
+    });
+    if (error) console.warn('Could not record the audit event:', error.message);
   } catch (err) {
-    // Firestore rules might reject unauthenticated requests or offline mode. Local log remains intact.
-    console.warn('Cloud audit log dispatch note:', err);
+    console.warn('Could not record the audit event:', err);
   }
-
-  return finalEntry;
 }
 
-/**
- * Retrieve audit logs (combines Firestore records with local cache)
- */
-export async function fetchAuditLogs(): Promise<AuditLogEntry[]> {
-  const localLogs = getLocalAuditLogs();
-
-  try {
-    const q = query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(100));
-    const snapshot = await getDocs(q);
-    
-    if (!snapshot.empty) {
-      const remoteLogs: AuditLogEntry[] = [];
-      snapshot.forEach(d => {
-        const data = d.data() as any;
-        let parsedDetails = data.details;
-        try {
-          if (typeof data.details === 'string') parsedDetails = JSON.parse(data.details);
-        } catch (_) {}
-
-        remoteLogs.push({
-          id: d.id,
-          timestamp: data.timestamp,
-          actorId: data.actorId,
-          actorEmail: data.actorEmail,
-          actorRole: data.actorRole,
-          action: data.action,
-          category: data.category,
-          severity: data.severity,
-          resourceType: data.resourceType,
-          resourceId: data.resourceId,
-          details: parsedDetails,
-          userAgent: data.userAgent,
-        });
-      });
-
-      // Merge unique by ID
-      const map = new Map<string, AuditLogEntry>();
-      [...remoteLogs, ...localLogs].forEach(item => {
-        if (!map.has(item.id)) map.set(item.id, item);
-      });
-      const merged = Array.from(map.values()).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-      saveLocalAuditLogs(merged);
-      return merged;
-    }
-  } catch (err) {
-    // Return local logs if network/permission restrictions occur
-  }
-
-  return localLogs;
+function explain(error: { code?: string; message: string }): Error {
+  const missing = ['PGRST202', 'PGRST205', '42P01', '42883'].includes(error.code || '');
+  return new Error(missing
+    ? 'The audit log is not set up yet. Run 06_audit_log.sql in the Supabase SQL Editor.'
+    : error.message);
 }
 
-/**
- * Export audit trail to CSV format for external compliance auditors (SOC 2, ISO 27001)
- */
-export function exportAuditLogsToCSV(logs: AuditLogEntry[]): void {
-  const headers = ['Event ID', 'Timestamp', 'Actor Email', 'Actor Role', 'Action', 'Category', 'Severity', 'Resource Type', 'Resource ID', 'Details'];
-  const rows = logs.map(l => [
-    `"${l.id}"`,
-    `"${l.timestamp}"`,
-    `"${l.actorEmail || l.actorId}"`,
-    `"${l.actorRole || 'n/a'}"`,
-    `"${l.action}"`,
-    `"${l.category}"`,
-    `"${l.severity}"`,
-    `"${l.resourceType || 'n/a'}"`,
-    `"${l.resourceId || 'n/a'}"`,
-    `"${typeof l.details === 'object' ? JSON.stringify(l.details).replace(/"/g, '""') : String(l.details || '')}"`
-  ]);
+export const RECENT_LIMIT = 500;
 
-  const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
+/** The newest entries this person may see. */
+export async function fetchRecentAuditLogs(): Promise<AuditLogEntry[]> {
+  const { data, error } = await supabase.from('audit_logs').select('*').order('seq', { ascending: false }).limit(RECENT_LIMIT);
+  if (error) throw explain(error);
+  return data as AuditLogEntry[];
+}
+
+/** Every entry this person may see, oldest first, for exports. */
+export async function fetchAllAuditLogs(): Promise<AuditLogEntry[]> {
+  const page = 1000;
+  const all: AuditLogEntry[] = [];
+  for (let after = 0; ;) {
+    const { data, error } = await supabase.from('audit_logs').select('*').gt('seq', after).order('seq', { ascending: true }).limit(page);
+    if (error) throw explain(error);
+    if (!data.length) return all;
+    all.push(...(data as AuditLogEntry[]));
+    after = all[all.length - 1].seq;
+  }
+}
+
+export async function fetchSecurityStatus(): Promise<SecurityStatus> {
+  const { data, error } = await supabase.rpc('security_status');
+  if (error) throw explain(error);
+  return data as SecurityStatus;
+}
+
+function download(content: string, type: string, name: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', `QA_Nexus_Audit_Report_${new Date().toISOString().split('T')[0]}.csv`);
+  link.href = url;
+  link.download = name;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/**
- * Export audit trail to JSON evidence format
- */
-export function exportAuditLogsToJSON(logs: AuditLogEntry[]): void {
-  const evidencePayload = {
-    exportMetadata: {
-      generatedAt: new Date().toISOString(),
-      platform: 'QA Nexus Enterprise Compliance Engine',
-      totalRecords: logs.length,
-      standardsSupported: ['SOC 2 Type II (CC7.2)', 'ISO/IEC 27001:2022 (A.12.4)', 'GDPR (Art. 30)'],
-      cryptographicIntegrity: 'SHA-256 Verified Immutable Trail'
-    },
-    auditEvents: logs
-  };
+const today = () => new Date().toISOString().split('T')[0];
 
-  const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(evidencePayload, null, 2))}`;
-  const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute('href', jsonString);
-  downloadAnchor.setAttribute('download', `QA_Nexus_Audit_Evidence_${new Date().toISOString().split('T')[0]}.json`);
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
+export function exportAuditLogsToCSV(logs: AuditLogEntry[]): void {
+  const columns: (keyof AuditLogEntry)[] = [
+    'seq', 'createdAt', 'actorEmail', 'actorRole', 'action', 'category', 'severity',
+    'resourceType', 'resourceId', 'teamId', 'details', 'source', 'prevHash', 'hash',
+  ];
+  const cell = (value: unknown) => {
+    let text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`; // stops spreadsheets running it as a formula
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const rows = logs.map(log => columns.map(c => cell(log[c])).join(','));
+  download([columns.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;', `QA_Nexus_Audit_Log_${today()}.csv`);
+}
+
+export function exportAuditEvidence(logs: AuditLogEntry[], status: SecurityStatus): void {
+  download(JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    totalRecords: logs.length,
+    integrityCheck: { algorithm: 'SHA-256 hash chain', ...status.log },
+    securityStatus: {
+      logLocked: status.logLocked,
+      tablesNotRecorded: status.tablesNotRecorded,
+      tablesWithoutRules: status.tablesWithoutRules,
+    },
+    auditEvents: logs,
+  }, null, 2), 'application/json', `QA_Nexus_Audit_Evidence_${today()}.json`);
 }

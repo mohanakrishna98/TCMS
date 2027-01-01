@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { supabase } from '../lib/supabase';
 import { Save, User, Download, Trash2, ShieldAlert, CheckCircle2 } from 'lucide-react';
-import { logSecurityEvent } from '../lib/auditLogger';
+import { logAppEvent } from '../lib/auditLogger';
 import ConfirmModal from '../components/ConfirmModal';
 
 export default function Profile() {
@@ -45,19 +45,6 @@ export default function Profile() {
       // Update auth meta data as well
       await supabase.auth.updateUser({ data: { displayName } });
 
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          actorRole: profile?.role || 'user',
-          action: 'USER_PROFILE_UPDATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'user_profile',
-          resourceId: user.id,
-          details: { updatedDisplayName: displayName }
-        });
-      }
       
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -108,17 +95,7 @@ export default function Profile() {
       downloadAnchor.click();
       downloadAnchor.remove();
 
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        actorRole: profile?.role || 'user',
-        action: 'GDPR_DATA_PORTABILITY_EXPORTED',
-        category: 'compliance',
-        severity: 'info',
-        resourceType: 'user_privacy',
-        resourceId: user.id,
-        details: { recordsExported: (tcRes.data?.length || 0) + (dRes.data?.length || 0) }
-      });
+      logAppEvent('GDPR_DATA_PORTABILITY_EXPORTED', 'compliance', 'info', { recordsExported: (tcRes.data?.length || 0) + (dRes.data?.length || 0) });
 
       setExportSuccess(true);
       setTimeout(() => setExportSuccess(false), 4000);
@@ -134,17 +111,7 @@ export default function Profile() {
     if (!user) return;
     setErasingAccount(true);
     try {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        actorRole: profile?.role || 'user',
-        action: 'GDPR_ACCOUNT_ERASURE_INVOKED',
-        category: 'compliance',
-        severity: 'critical',
-        resourceType: 'user_privacy',
-        resourceId: user.id,
-        details: { reason: 'User requested self-service GDPR Article 17 account erasure' }
-      });
+      await logAppEvent('GDPR_ACCOUNT_ERASURE_INVOKED', 'compliance', 'critical', { reason: 'User requested self-service GDPR Article 17 account erasure' });
 
       await supabase.from('team_members').delete().eq('userId', user.id);
       await supabase.from('users').delete().eq('id', user.id);

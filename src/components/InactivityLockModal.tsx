@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSessionSecurity, LOGIN_NOTICE_STORAGE_KEY } from '../context/SessionSecurityContext';
 import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
-import { logSecurityEvent } from '../lib/auditLogger';
+import { logAppEvent } from '../lib/auditLogger';
 import { Lock, ShieldCheck, LogOut, AlertCircle, Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
 
 export default function InactivityLockModal() {
@@ -84,17 +84,7 @@ export default function InactivityLockModal() {
     setError(null);
     try {
       await resetPassword(user.email);
-      await logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email,
-        actorRole: profile?.role || 'user',
-        action: 'SESSION_LOCK_PASSWORD_RESET_REQUESTED',
-        category: 'authentication',
-        severity: 'info',
-        resourceType: 'auth_session',
-        resourceId: user.id,
-        details: { reason: 'User requested password reset from locked session screen' }
-      });
+      await logAppEvent('SESSION_LOCK_PASSWORD_RESET_REQUESTED', 'authentication', 'info', { reason: 'User requested password reset from locked session screen' });
       try {
         sessionStorage.setItem(
           LOGIN_NOTICE_STORAGE_KEY,
