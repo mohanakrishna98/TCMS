@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { NavLink, Outlet, useParams, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
 import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, BookOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useQA } from '../context/QAContext';
 import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
@@ -8,10 +8,19 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 
+const PAGE_TITLES: Record<string, string> = {
+  '/workspace': 'Workspace',
+  '/team': 'Workspace',
+  '/projects': 'Projects',
+  '/compliance': 'Compliance',
+  '/settings': 'Settings',
+  '/profile': 'Profile',
+};
+
 export default function Layout() {
   const { projects, releases } = useQA();
   const { releaseId } = useParams();
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, signOut } = useAuth();
   const { role, viewTestCases, viewDefects, canManageAnySettings } = useWorkspaceRole(releaseId);
   const { settings } = useSettings();
@@ -136,12 +145,12 @@ export default function Layout() {
           }`}
         >
         <div className="flex items-center justify-between text-white font-extrabold text-xl mb-8 px-2 whitespace-nowrap">
-          <div className="flex items-center cursor-pointer min-w-0" onClick={() => navigate('/dashboard')}>
+          <Link to="/" className="flex items-center min-w-0" title="Platform Guide & Steps">
             <div className="w-6 h-6 bg-blue-500 rounded mr-3 flex items-center justify-center flex-shrink-0">
               <Beaker className="text-white" size={18} />
             </div>
             <span className="truncate">QA Nexus</span>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={toggleSidebarCollapsed}
@@ -362,7 +371,7 @@ export default function Layout() {
             <h2 className="text-xl font-semibold text-slate-800 truncate">
               {currentProject && currentRelease ? (
                 <span>{currentProject.name} <span className="text-slate-400 font-normal mx-2">/</span> {currentRelease.name}</span>
-              ) : 'System Overview'}
+              ) : PAGE_TITLES[pathname] || 'Dashboard'}
             </h2>
           </div>
           
