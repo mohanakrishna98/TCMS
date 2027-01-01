@@ -242,10 +242,7 @@ export default function Team() {
   return (
     <div className="flex flex-col h-full space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-800">Workspace</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage workspaces, project isolation, and team members.</p>
-        </div>
+        <p className="text-sm text-slate-500">Manage workspaces, project isolation, and team members.</p>
         <button
           onClick={() => setIsCreatingTeam(true)}
           className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-md shadow-sm text-sm font-medium hover:bg-blue-700 transition-colors"
