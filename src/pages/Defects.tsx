@@ -8,7 +8,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { Defect, DefectSeverity, DefectStatus, TestCase } from '../types';
 import { Plus, Search, Bug, Edit2, Trash2, XCircle, AlertCircle, Download, Upload, Image as ImageIcon, FileSpreadsheet, CheckCircle2, RefreshCw, ArrowRight, X } from 'lucide-react';
 import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
+import { downloadXlsx, loadExcel, readXlsx } from '../lib/spreadsheet';
 import { Filter } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ImageUpload from '../components/ImageUpload';
@@ -249,7 +249,7 @@ function DefectsPage() {
     document.body.removeChild(link);
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const isTemplate = sortedDefects.length === 0;
     const excelData = isTemplate
       ? getDefectTemplateData()
@@ -265,22 +265,16 @@ function DefectsPage() {
           'Test Case ID': d.testCaseId || ''
         }));
     
-    const worksheet = XLSX.utils.json_to_sheet(excelData);
-    worksheet['!cols'] = [
-      { wch: 18 }, // ID or Title
-      { wch: 35 }, // Title or Functionality
-      { wch: 20 }, // Functionality or Description
-      { wch: 35 }, // Description or Status
-      { wch: 14 }, // Status or Severity
-      { wch: 14 }, // Severity or Priority
-      { wch: 14 }, // Priority or Assigned To
-      { wch: 22 }, // Assigned To or Test Case ID
-      { wch: 16 }  // Test Case ID
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, isTemplate ? 'Defect_Template' : 'Defects');
+    const widths: Record<string, number> = {
+      ID: 14, Title: 35, Functionality: 20, Description: 45, Status: 16, Severity: 12, Priority: 12, 'Assigned To': 22, 'Test Case ID': 16
+    };
+    const Excel = await loadExcel();
+    const workbook = new Excel.Workbook();
+    const worksheet = workbook.addWorksheet(isTemplate ? 'Defect_Template' : 'Defects');
+    worksheet.columns = Object.keys(excelData[0]).map(key => ({ header: key, key, width: widths[key] || 20 }));
+    worksheet.addRows(excelData);
     const filename = isTemplate ? 'defect_template.xlsx' : `defects_${releaseId || 'export'}.xlsx`;
-    XLSX.writeFile(workbook, filename);
+    downloadXlsx(await workbook.xlsx.writeBuffer(), filename);
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -322,7 +316,7 @@ function DefectsPage() {
       }
     };
 
-    if (file.name.endsWith('.csv')) {
+    if (/\.csv$/i.test(file.name)) {
       Papa.parse(file, {
         header: true,
         skipEmptyLines: true,
@@ -330,21 +324,7 @@ function DefectsPage() {
         error: (error: any) => alert('CSV Parse Error: ' + error.message)
       });
     } else {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        const bstr = evt.target?.result;
-        if (!bstr) return;
-        try {
-          const workbook = XLSX.read(bstr, { type: 'binary' });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
-          processData(json);
-        } catch (err) {
-          alert('Excel Parse Error');
-        }
-      };
-      reader.readAsBinaryString(file);
+      readXlsx(file).then(processData).catch((err: any) => alert('Excel import error: ' + err.message));
     }
     
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -463,7 +443,7 @@ function DefectsPage() {
             <div className="flex space-x-2">
               <input 
                 type="file" 
-                accept=".csv,.xlsx,.xls" 
+                accept=".csv,.xlsx" 
                 ref={fileInputRef} 
                 style={{ display: 'none' }} 
                 onChange={handleImportFile} 

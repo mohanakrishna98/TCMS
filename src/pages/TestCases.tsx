@@ -5,8 +5,8 @@ import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
-import ExcelJS from 'exceljs';
+import { downloadXlsx, loadExcel, readXlsx } from '../lib/spreadsheet';
+import type ExcelJS from 'exceljs';
 import { useSettings } from '../context/SettingsContext';
 import { TestCase, TestStatus } from '../types';
 import { Plus, Search, CheckCircle2, XCircle, AlertCircle, AlertTriangle, Edit2, Play, Trash2, Upload, Download, Filter, Image as ImageIcon, FileSpreadsheet, X } from 'lucide-react';
@@ -287,7 +287,8 @@ function TestCasesPage() {
     const hasComments = excelData.some(row => String(row.Comments ?? '').trim().length > 0);
     const commentsWidth = hasComments ? 30 : 12;
 
-    const workbook = new ExcelJS.Workbook();
+    const Excel = await loadExcel();
+    const workbook = new Excel.Workbook();
     const worksheet = workbook.addWorksheet(isTemplate ? 'TestCase_Template' : 'TestCases');
 
     const columns: Partial<ExcelJS.Column>[] = [
@@ -353,20 +354,10 @@ function TestCasesPage() {
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
     const filename = isTemplate 
       ? `testcase_template.xlsx` 
       : `testcases_${releaseId || 'export'}.xlsx`;
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadXlsx(buffer, filename);
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -409,7 +400,7 @@ function TestCasesPage() {
       }
     };
 
-    if (file.name.endsWith('.csv')) {
+    if (/\.csv$/i.test(file.name)) {
       Papa.parse(file, {
         header: true,
         skipEmptyLines: true,
@@ -417,21 +408,7 @@ function TestCasesPage() {
         error: (error: any) => alert('CSV Parse Error: ' + error.message)
       });
     } else {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        const bstr = evt.target?.result;
-        if (!bstr) return;
-        try {
-          const workbook = XLSX.read(bstr, { type: 'binary' });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
-          processData(json);
-        } catch (err) {
-          alert('Excel Parse Error');
-        }
-      };
-      reader.readAsBinaryString(file);
+      readXlsx(file).then(processData).catch((err: any) => alert('Excel import error: ' + err.message));
     }
     
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -580,7 +557,7 @@ function TestCasesPage() {
             <div className="flex space-x-2">
               <input 
                 type="file" 
-                accept=".csv,.xlsx,.xls" 
+                accept=".csv,.xlsx" 
                 ref={fileInputRef} 
                 style={{ display: 'none' }} 
                 onChange={handleImportFile} 
