@@ -53,17 +53,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const meta = (currentUser?.user_metadata || {}) as any;
     const email = currentUser?.email || null;
     const displayName = meta.displayName || meta.full_name || meta.name || email?.split('@')[0] || 'User';
-    const isAdmin = meta.role === 'admin' || (email ? email.includes('admin') : false);
-    const role = meta.role || (isAdmin ? 'admin' : 'lead');
 
     return {
       uid: userId,
       email,
       displayName,
-      role,
+      role: 'user',
       permissions: {
-        manageSettings: true,
-        manageTeam: true,
+        manageSettings: false,
+        manageTeam: false,
         viewTestCases: true,
         viewDefects: true,
         editProfile: true
@@ -158,7 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           uid: data.id,
           email: data.email || userObj?.email || null,
           displayName: data.displayName || userObj?.user_metadata?.displayName || userObj?.email?.split('@')[0] || 'User',
-          role: data.roles?.name || data.role || 'lead',
+          role: data.roles?.name || data.role || 'user',
           roleId: data.roleId,
           permissions
         };

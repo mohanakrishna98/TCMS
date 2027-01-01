@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { useQA } from '../context/QAContext';
@@ -48,10 +49,7 @@ export default function Team() {
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
   const [ownerModalMember, setOwnerModalMember] = useState<any | null>(null);
 
-  const currentUserRole = teamMembers.find(m => m.userId === profile?.uid)?.role;
-  const isOwner = currentUserRole === 'owner';
-  const isPlatformAdmin = profile?.role === 'admin' || profile?.role === 'super_admin' || profile?.permissions?.manageTeam;
-  const canManageWorkspace = isOwner || isPlatformAdmin;
+  const { isOwner: canManageWorkspace, forTeam, ownedTeams, loading: rolesLoading } = useWorkspaceRole();
 
   const publicAppUrl = window.location.origin.replace('ais-dev-', 'ais-pre-');
 
@@ -171,7 +169,7 @@ export default function Team() {
     setActionSuccessMsg(null);
     try {
       await updateTeamMemberRole(activeTeam.id, userId, newRole);
-      const roleLabel = newRole === 'owner' ? 'Workspace Owner' : newRole === 'viewer' ? 'Workspace Viewer' : 'Workspace Member';
+      const roleLabel = newRole === 'owner' ? 'Workspace Owner' : newRole === 'viewer' ? 'Workspace Viewer' : newRole === 'member' ? 'Workspace Member' : newRole;
       setActionSuccessMsg(`Successfully updated ${memberName}'s role to ${roleLabel}.`);
       setTimeout(() => setActionSuccessMsg(null), 5000);
     } catch (err: any) {
@@ -205,8 +203,13 @@ export default function Team() {
     }
   };
 
-  if (!profile || (!isOwner && profile.role !== 'admin' && profile.role !== 'super_admin' && profile.role !== 'manager' && !profile.permissions?.manageTeam)) {
-    return <div className="p-8 text-center text-slate-500">You do not have permission to view this page.</div>;
+  if (rolesLoading && teams.length === 0) {
+    return <div className="p-8 text-center text-slate-500">Loading...</div>;
+  }
+
+  // Someone with no workspace yet can come here to create their first one.
+  if (!profile || (teams.length > 0 && ownedTeams.length === 0)) {
+    return <div className="p-8 text-center text-slate-500">Only workspace owners can manage members. Ask an owner if you need a change.</div>;
   }
 
     const handleToggleArchiveWorkspace = async (id: string, isArchived: boolean, e: React.MouseEvent) => {
@@ -294,9 +297,11 @@ export default function Team() {
                       )}
                   </span>
                   <div className="opacity-0 group-hover:opacity-100 flex items-center transition-opacity">
-                    <button onClick={(e) => handleToggleArchiveWorkspace(team.id, team.isArchived, e)} className="text-slate-400 hover:text-amber-500 p-1" title="Toggle Archive">
-                      {team.isArchived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
-                    </button>
+                    {forTeam(team.id).isOwner && (
+                      <button onClick={(e) => handleToggleArchiveWorkspace(team.id, team.isArchived, e)} className="text-slate-400 hover:text-amber-500 p-1" title="Toggle Archive">
+                        {team.isArchived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -350,6 +355,8 @@ export default function Team() {
                   </button>
                 </div>
 
+                {canManageWorkspace && (
+                  <>
                 <form onSubmit={handleInvite} className="flex gap-4 items-center">
                   <div className="relative flex-1">
                     <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -436,6 +443,8 @@ export default function Team() {
                 <p className="text-xs text-slate-500 mt-2">
                   New people get an email with a link to create their account and join. People who already have an account are added straight away, without an email.
                 </p>
+                  </>
+                )}
               </div>
 
               <div className="flex-1 overflow-y-auto p-6">
@@ -515,7 +524,7 @@ export default function Team() {
                                   'bg-slate-100 text-slate-700 border border-slate-200'
                                 }`}>
                                   {isMemberOwner && <Crown size={12} className="text-indigo-600" />}
-                                  {isMemberOwner ? 'Owner' : isMemberViewer ? 'Viewer' : 'Member'}
+                                  {isMemberOwner ? 'Owner' : isMemberViewer ? 'Viewer' : !member.role || member.role === 'member' ? 'Member' : member.role}
                                 </span>
                               ) : canManageWorkspace ? (
                                 <div className="flex items-center space-x-1.5">
@@ -571,7 +580,7 @@ export default function Team() {
                                 </div>
                               ) : (
                                 <span className={`text-xs font-medium px-2 py-1 rounded-full ${isMemberOwner ? 'bg-indigo-50 text-indigo-700' : isMemberViewer ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-700'}`}>
-                                  {isMemberOwner ? 'Owner' : isMemberViewer ? 'Viewer' : 'Member'}
+                                  {isMemberOwner ? 'Owner' : isMemberViewer ? 'Viewer' : !member.role || member.role === 'member' ? 'Member' : member.role}
                                 </span>
                               )}
 
@@ -694,7 +703,7 @@ export default function Team() {
                   <p className="text-xs text-slate-500 mt-1">Both you and {ownerModalMember.users?.displayName || 'this user'} will share Workspace Owner rights.</p>
                 </button>
 
-                {isOwner && profile?.uid !== ownerModalMember.userId && (
+                {canManageWorkspace && profile?.uid !== ownerModalMember.userId && (
                   <button
                     type="button"
                     onClick={() => handlePromoteToOwner(ownerModalMember.userId, true)}

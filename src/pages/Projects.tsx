@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useQA } from '../context/QAContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Folder, Rocket, Plus, Edit2, Trash2, XCircle, Archive, ArchiveRestore, ChevronDown, ChevronRight } from 'lucide-react';
@@ -11,6 +12,7 @@ export default function Projects() {
   const navigate = useNavigate();
   const { projects, releases, addProject, updateProject, deleteProject, addRelease, updateRelease, deleteRelease } = useQA();
   const { teams, activeTeam } = useWorkspace();
+  const { forTeam, editableTeams } = useWorkspaceRole();
   const { settings, updateSettings } = useSettings();
   const [showArchived, setShowArchived] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
@@ -137,13 +139,15 @@ export default function Projects() {
             <Archive size={18} className="mr-2" />
             {showArchived ? "Hide Archived" : "Show Archived"}
           </button>
-          <button 
-            onClick={openNewProject}
-            className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center text-base"
-          >
-            <Plus size={18} className="mr-2" />
-            New Project
-          </button>
+          {editableTeams.length > 0 && (
+            <button
+              onClick={openNewProject}
+              className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center text-base"
+            >
+              <Plus size={18} className="mr-2" />
+              New Project
+            </button>
+          )}
         </div>
       </div>
 
@@ -163,6 +167,8 @@ export default function Projects() {
              teamProjectsRaw = projects.filter(p => p.teamId === team.id);
           }
           const teamProjects = teamProjectsRaw.filter(p => showArchived ? true : !p.isArchived);
+
+          const canEdit = forTeam(team.id).canEdit;
 
           return (
             <div key={team.id} className={`w-80 flex-shrink-0 bg-slate-50/50 rounded-lg flex flex-col border border-slate-200 max-h-full ${isWorkspaceArchived ? 'opacity-75 grayscale' : ''}`}>
@@ -197,17 +203,19 @@ export default function Projects() {
                               <span className="ml-2 bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded text-[10px] font-medium">Archived</span>
                             )}
                           </div>
-                          <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => handleToggleArchiveProject(project.id, isArchived)} className="text-slate-400 hover:text-amber-500 p-1" title="Toggle Archive">
-                              {isArchived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
-                            </button>
-                            <button onClick={() => openEditProject(project)} className="text-slate-400 hover:text-blue-500 p-1">
-                              <Edit2 size={14} />
-                            </button>
-                            <button onClick={() => handleDeleteProject(project.id)} className="text-slate-400 hover:text-red-500 p-1">
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
+                          {canEdit && (
+                            <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button onClick={() => handleToggleArchiveProject(project.id, isArchived)} className="text-slate-400 hover:text-amber-500 p-1" title="Toggle Archive">
+                                {isArchived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
+                              </button>
+                              <button onClick={() => openEditProject(project)} className="text-slate-400 hover:text-blue-500 p-1">
+                                <Edit2 size={14} />
+                              </button>
+                              <button onClick={() => handleDeleteProject(project.id)} className="text-slate-400 hover:text-red-500 p-1">
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {/* Expandable Releases Section */}
@@ -220,12 +228,14 @@ export default function Projects() {
                               {isExpanded ? <ChevronDown size={14} className="mr-1" /> : <ChevronRight size={14} className="mr-1" />}
                               Releases ({projectReleases.length})
                             </div>
-                            <div 
-                              onClick={(e) => { e.stopPropagation(); openNewRelease(project.id); }}
-                              className="text-blue-600 hover:text-blue-800 font-medium flex items-center bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors"
-                            >
-                              <Plus size={12} className="mr-1" /> Add
-                            </div>
+                            {canEdit && (
+                              <div
+                                onClick={(e) => { e.stopPropagation(); openNewRelease(project.id); }}
+                                className="text-blue-600 hover:text-blue-800 font-medium flex items-center bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded transition-colors"
+                              >
+                                <Plus size={12} className="mr-1" /> Add
+                              </div>
+                            )}
                           </div>
                           
                           {isExpanded && (
@@ -255,6 +265,8 @@ export default function Projects() {
                                         {!!release.isArchived && (
                                           <span className="bg-slate-200 text-slate-600 px-1 py-0.5 rounded text-[9px] font-medium mr-1 flex items-center">Arch</span>
                                         )}
+                                        {canEdit && (
+                                          <>
                                         <button onClick={() => handleToggleArchiveRelease(release.id, !!release.isArchived)} className="text-slate-400 hover:text-amber-500 p-1 rounded hover:bg-amber-50" title="Toggle Archive">
                                           {!!release.isArchived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
                                         </button>
@@ -264,6 +276,8 @@ export default function Projects() {
                                         <button onClick={() => handleDeleteRelease(release.id)} className="text-slate-400 hover:text-red-500 p-1 rounded hover:bg-red-50">
                                           <Trash2 size={12} />
                                         </button>
+                                          </>
+                                        )}
                                       </div>
                                     </li>
                                   ))}
@@ -320,7 +334,7 @@ export default function Projects() {
               <div className="mb-4">
                 <label className="block text-base font-medium text-slate-700 mb-1">Workspace</label>
                 <select name="teamId" defaultValue={editingProject?.teamId || activeTeam?.id || ''} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
-                  {teams.map(t => (
+                  {editableTeams.map(t => (
                     <option key={t.id} value={t.id}>{t.name}</option>
                   ))}
                   <option value="">Unassigned</option>

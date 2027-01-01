@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { AppSettings, AppRole } from '../types';
+import { useAuth } from './AuthContext';
 
 interface SettingsContextType {
   settings: AppSettings['data'];
@@ -24,13 +25,14 @@ const defaultSettings = {
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [settings, setSettings] = useState<AppSettings['data']>(defaultSettings);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchSettingsAndRoles();
-  }, []);
+  }, [user?.id]);
 
   const fetchSettingsAndRoles = async () => {
     try {

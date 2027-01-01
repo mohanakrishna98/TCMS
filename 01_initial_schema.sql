@@ -94,8 +94,8 @@ CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger AS $$
 BEGIN
   INSERT INTO public.users (id, email, "displayName", role)
-  VALUES (new.id, new.email, new.raw_user_meta_data->>'displayName', 'admin');
-  -- Making first user admin, subsequent users can also be admins for ease of use right now.
+  VALUES (new.id, new.email, new.raw_user_meta_data->>'displayName', 'user');
+  -- What someone can do comes from their role in each workspace, see file 05.
   RETURN new;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
