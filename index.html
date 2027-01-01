@@ -2,6 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // The app moved. Keep the whole address, because email links carry their sign-in code in it.
+      if (location.hostname === 'qa-nexus-exns.onrender.com') {
+        location.replace('https://qabuddy-i2ik.onrender.com' + location.pathname + location.search + location.hash);
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QA Buddy - Your Test Management Application</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
