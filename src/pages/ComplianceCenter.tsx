@@ -194,7 +194,7 @@ export default function ComplianceCenter() {
         </div>
 
         <p className="relative z-10 mt-6 pt-5 border-t border-slate-700/60 text-sm text-slate-300">
-          These controls support your own compliance work. QA Nexus itself is not certified under any security standard.
+          These controls support your own compliance work. QA Buddy itself is not certified under any security standard.
         </p>
       </div>
 

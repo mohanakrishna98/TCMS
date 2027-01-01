@@ -73,7 +73,7 @@ export default function Profile() {
           exportTimestamp: new Date().toISOString(),
           subjectId: user.id,
           subjectEmail: user.email,
-          platform: 'QA Nexus Compliance Engine'
+          platform: 'QA Buddy Compliance Engine'
         },
         profile: {
           uid: user.id,
@@ -90,7 +90,7 @@ export default function Profile() {
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(archive, null, 2));
       const downloadAnchor = document.createElement('a');
       downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `QA_Nexus_GDPR_Export_${user.email?.split('@')[0]}_${new Date().toISOString().split('T')[0]}.json`);
+      downloadAnchor.setAttribute("download", `QA_Buddy_GDPR_Export_${user.email?.split('@')[0]}_${new Date().toISOString().split('T')[0]}.json`);
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();

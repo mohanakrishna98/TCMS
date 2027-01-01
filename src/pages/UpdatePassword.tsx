@@ -189,7 +189,7 @@ export default function UpdatePassword() {
     setSubmitting(true);
     try {
       await updatePassword(password);
-      setSuccess('Your password has been updated successfully! Redirecting you to QA Nexus...');
+      setSuccess('Your password has been updated successfully! Redirecting you to QA Buddy...');
       setTimeout(() => {
         navigate('/', { replace: true });
       }, 2000);
@@ -318,7 +318,7 @@ export default function UpdatePassword() {
           <ShieldCheck size={32} />
         </div>
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Set Your Password</h1>
-        <p className="text-slate-500 mb-6 text-sm">Welcome to QA Nexus! Set your secure password below to activate your account.</p>
+        <p className="text-slate-500 mb-6 text-sm">Welcome to QA Buddy! Set your secure password below to activate your account.</p>
 
         {error && (
           <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm mb-6 text-left border border-red-100">
