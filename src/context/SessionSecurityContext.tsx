@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
-import { logSecurityEvent } from '../lib/auditLogger';
+import { logAppEvent } from '../lib/auditLogger';
 
 export const MAX_FAILED_UNLOCK_ATTEMPTS = 5;
 export const LOGIN_NOTICE_STORAGE_KEY = 'qa_nexus_login_notice';
@@ -192,17 +192,7 @@ export const SessionSecurityProvider: React.FC<{ children: React.ReactNode }> = 
       setFailedUnlockAttempts(0);
       setIsLocked(true);
       isLockedRef.current = true;
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        actorRole: profile?.role || 'user',
-        action: 'SESSION_LOCK_ACTIVATED',
-        category: 'security_policy',
-        severity: 'info',
-        resourceType: 'session',
-        resourceId: user.id,
-        details: { reason: 'User lock or inactivity timeout reached' }
-      });
+      logAppEvent('SESSION_LOCK_ACTIVATED', 'security_policy', 'info', { reason: 'User lock or inactivity timeout reached' });
     }
   }, [user, profile]);
 
@@ -220,17 +210,7 @@ export const SessionSecurityProvider: React.FC<{ children: React.ReactNode }> = 
     // Fail closed if account email is missing
     if (!user?.email) {
       if (user?.id) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: 'unknown',
-          actorRole: profile?.role || 'user',
-          action: 'SESSION_LOCKOUT_SIGN_OUT',
-          category: 'authentication',
-          severity: 'critical',
-          resourceType: 'session',
-          resourceId: user.id,
-          details: { reason: 'missing_user_email_during_reauth' }
-        });
+        logAppEvent('SESSION_LOCKOUT_SIGN_OUT', 'authentication', 'critical', { reason: 'missing_user_email_during_reauth' });
       }
       clearLockState();
       await signOut();
@@ -264,21 +244,11 @@ export const SessionSecurityProvider: React.FC<{ children: React.ReactNode }> = 
         writeStoredFailedAttempts(user.id, nextAttempts);
 
         if (nextAttempts >= MAX_FAILED_UNLOCK_ATTEMPTS) {
-          await logSecurityEvent({
-            actorId: user.id,
-            actorEmail: user.email,
-            actorRole: profile?.role || 'user',
-            action: 'SESSION_LOCKOUT_SIGN_OUT',
-            category: 'authentication',
-            severity: 'critical',
-            resourceType: 'session',
-            resourceId: user.id,
-            details: {
+          await logAppEvent('SESSION_LOCKOUT_SIGN_OUT', 'authentication', 'critical', {
               attemptNumber: nextAttempts,
               maxAttempts: MAX_FAILED_UNLOCK_ATTEMPTS,
               reason: 'max_failed_unlock_attempts_reached'
-            }
-          });
+            });
           setLoginNotice(
             'lockout',
             `Your session was automatically signed out after ${MAX_FAILED_UNLOCK_ATTEMPTS} failed unlock attempts. Please sign in again.`
@@ -294,21 +264,11 @@ export const SessionSecurityProvider: React.FC<{ children: React.ReactNode }> = 
         }
 
         const remaining = MAX_FAILED_UNLOCK_ATTEMPTS - nextAttempts;
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email,
-          actorRole: profile?.role || 'user',
-          action: 'SESSION_UNLOCK_FAILED',
-          category: 'authentication',
-          severity: 'warn',
-          resourceType: 'session',
-          resourceId: user.id,
-          details: {
+        logAppEvent('SESSION_UNLOCK_FAILED', 'authentication', 'warn', {
             attemptNumber: nextAttempts,
             maxAttempts: MAX_FAILED_UNLOCK_ATTEMPTS,
             remainingAttempts: remaining
-          }
-        });
+          });
 
         return {
           success: false,
@@ -320,17 +280,7 @@ export const SessionSecurityProvider: React.FC<{ children: React.ReactNode }> = 
 
       // Successful server-side password verification
       clearLockState(user.id);
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email,
-        actorRole: profile?.role || 'user',
-        action: 'SESSION_LOCK_DISENGAGED',
-        category: 'security_policy',
-        severity: 'info',
-        resourceType: 'session',
-        resourceId: user.id,
-        details: { reason: 'User verified account password to unlock session' }
-      });
+      logAppEvent('SESSION_LOCK_DISENGAGED', 'security_policy', 'info', { reason: 'User verified account password to unlock session' });
 
       return {
         success: true,

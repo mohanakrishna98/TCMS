@@ -7,7 +7,6 @@ import { Save, AlertCircle, Plus, Edit2, Trash2, X, Search, UserPlus, Users, Shi
 import { AppRole } from '../types';
 import ConfirmModal from '../components/ConfirmModal';
 import { supabase } from '../lib/supabase';
-import { logSecurityEvent } from '../lib/auditLogger';
 
 export default function Settings() {
   const { profile, refreshProfile } = useAuth();

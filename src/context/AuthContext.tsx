@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { User } from '@supabase/supabase-js';
-import { logSecurityEvent } from '../lib/auditLogger';
+import { logAppEvent } from '../lib/auditLogger';
 
 import { AppRole } from '../types';
 
@@ -184,30 +184,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (email && password) {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
-          logSecurityEvent({
-            actorId: 'anonymous',
-            actorEmail: email,
-            action: 'AUTH_LOGIN_FAILED',
-            category: 'authentication',
-            severity: 'warn',
-            resourceType: 'auth_session',
-            resourceId: email,
-            details: { reason: error.message }
-          });
           throw error;
         }
 
         if (data.user) {
-          logSecurityEvent({
-            actorId: data.user.id,
-            actorEmail: data.user.email || email,
-            action: 'AUTH_LOGIN_SUCCESS',
-            category: 'authentication',
-            severity: 'info',
-            resourceType: 'auth_session',
-            resourceId: data.user.id,
-            details: { method: 'password' }
-          });
+          logAppEvent('AUTH_LOGIN_SUCCESS', 'authentication', 'info', { method: 'password' });
         }
       }
     } catch (err: any) {
@@ -229,18 +210,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         if (error) throw error;
 
-        if (data?.user) {
-          logSecurityEvent({
-            actorId: data.user.id,
-            actorEmail: data.user.email || email,
-            action: 'AUTH_USER_REGISTRATION',
-            category: 'authentication',
-            severity: 'info',
-            resourceType: 'user_account',
-            resourceId: data.user.id,
-            details: { email }
-          });
-        }
         return data;
       }
     } catch (err: any) {
@@ -260,32 +229,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { error } = await supabase.auth.updateUser({ password });
     if (error) throw error;
     if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        action: 'AUTH_PASSWORD_CHANGED',
-        category: 'authentication',
-        severity: 'info',
-        resourceType: 'user_account',
-        resourceId: user.id,
-        details: { status: 'Password successfully updated' }
-      });
+      logAppEvent('AUTH_PASSWORD_CHANGED', 'authentication', 'info', { status: 'Password successfully updated' });
     }
   };
 
   const signOut = async () => {
     try {
       if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'AUTH_LOGOUT',
-          category: 'authentication',
-          severity: 'info',
-          resourceType: 'auth_session',
-          resourceId: user.id,
-          details: { method: 'manual_sign_out' }
-        });
+        await logAppEvent('AUTH_LOGOUT', 'authentication', 'info', { method: 'manual_sign_out' });
       }
       await supabase.auth.signOut();
     } catch (err: any) {

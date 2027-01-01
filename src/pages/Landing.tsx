@@ -139,7 +139,7 @@ export default function Landing() {
           ? 'bg-white/85 border-slate-200/80 shadow-xs' 
           : 'bg-slate-900/85 border-slate-800'
       }`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14 h-20 flex items-center justify-between">
           {/* Logo */}
           <div 
             className="flex items-center gap-3 cursor-pointer select-none" 
@@ -165,7 +165,7 @@ export default function Landing() {
             <a href="#overview" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Overview</a>
             <a href="#capabilities" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Capabilities</a>
             <a href="#workflow-steps" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>How It Works</a>
-            <a href="#security" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Security Standards</a>
+            <a href="#security" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Security</a>
           </nav>
 
           {/* Action CTAs & Theme Switcher */}
@@ -250,7 +250,7 @@ export default function Landing() {
       </header>
 
       {/* Hero Section with Lighter Background */}
-      <section id="overview" className={`relative pt-16 pb-20 md:pt-24 md:pb-28 overflow-hidden border-b transition-colors ${
+      <section id="overview" className={`relative py-14 md:py-20 overflow-hidden border-b transition-colors ${
         isLight 
           ? 'bg-gradient-to-b from-white via-slate-50 to-slate-100/70 border-slate-200' 
           : 'bg-slate-900 border-slate-800'
@@ -263,29 +263,30 @@ export default function Landing() {
           isLight ? 'bg-indigo-300/15' : 'bg-indigo-600/10'
         }`} />
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14 relative z-10 grid lg:grid-cols-2 gap-12 xl:gap-16 items-center">
+          <div className="text-center lg:text-left">
           <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold mb-6 shadow-xs border ${
             isLight 
               ? 'bg-blue-50 border-blue-200 text-blue-700' 
               : 'bg-slate-800 border-slate-700 text-blue-400'
           }`}>
             <ShieldCheck size={14} className={isLight ? 'text-emerald-600' : 'text-emerald-400'} />
-            <span>Enterprise Test Management & International Compliance</span>
+            <span>Test management with a built-in audit log</span>
           </div>
 
-          <h1 className={`text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight max-w-4xl mx-auto leading-tight md:leading-[1.15] ${
+          <h1 className={`text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight leading-tight xl:leading-[1.15] ${
             isLight ? 'text-slate-900' : 'text-white'
           }`}>
             Unified Quality Engineering & Release Governance
           </h1>
 
-          <p className={`mt-6 text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed ${
+          <p className={`mt-6 text-lg sm:text-xl leading-relaxed ${
             isLight ? 'text-slate-600' : 'text-slate-300'
           }`}>
-            Centralize test case authoring, milestone releases, live execution tracking, and SOC 2 / ISO 27001 audit evidence in one cohesive workspace.
+            Centralize test case authoring, milestone releases, live execution tracking, defects and a protected audit log in one workspace.
           </p>
 
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="mt-10 flex flex-col sm:flex-row sm:flex-wrap items-center justify-center lg:justify-start gap-4">
             {loading ? (
               <div className={`w-56 h-12 rounded-xl animate-pulse ${isLight ? 'bg-slate-200' : 'bg-slate-800'}`} />
             ) : user ? (
@@ -342,8 +343,10 @@ export default function Landing() {
             </a>
           </div>
 
+          </div>
+
           {/* Interactive Workspace Preview Mockup with Crisp Light Card Styling */}
-          <div className={`mt-14 border rounded-2xl p-4 sm:p-6 text-left relative overflow-hidden transition-all ${
+          <div className={`min-w-0 border rounded-2xl p-4 sm:p-6 text-left relative overflow-hidden transition-all ${
             isLight 
               ? 'bg-white border-slate-200/90 shadow-xl shadow-slate-200/50' 
               : 'bg-slate-800/90 border-slate-700/80 shadow-2xl'
@@ -395,7 +398,7 @@ export default function Landing() {
                       : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Audit Ledger
+                  Audit Log
                 </button>
               </div>
             </div>
@@ -423,8 +426,8 @@ export default function Landing() {
               <div className={`border p-3.5 rounded-xl ${
                 isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-slate-900/70 border-slate-700/80'
               }`}>
-                <div className={`text-[11px] font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Audit Status</div>
-                <div className="text-2xl font-bold text-blue-600 mt-0.5">SOC 2 Verified</div>
+                <div className={`text-[11px] font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Audit Log</div>
+                <div className="text-2xl font-bold text-blue-600 mt-0.5">Intact</div>
               </div>
             </div>
 
@@ -437,7 +440,7 @@ export default function Landing() {
                   <div className="flex items-center gap-3">
                     <span className="text-blue-600 font-bold">TC-001</span>
                     <span className={`font-sans font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                      Verify Multi-Factor OAuth2 Authentication Flow
+                      Sign in with a valid email and password
                     </span>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-sans font-semibold">
@@ -463,7 +466,7 @@ export default function Landing() {
                   <div className="flex items-center gap-3">
                     <span className="text-blue-600 font-bold">TC-003</span>
                     <span className={`font-sans font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                      Session Inactivity Lock Obscuration after 15m
+                      Screen locks after 15 minutes without activity
                     </span>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-sans font-semibold">
@@ -486,7 +489,7 @@ export default function Landing() {
                   </div>
                   <div className="flex items-center gap-2 font-sans">
                     <span className="text-red-700 font-semibold uppercase text-[10px] bg-red-50 border border-red-200 px-2 py-0.5 rounded">Critical</span>
-                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px]">Assigned</span>
+                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px]">In Progress</span>
                   </div>
                 </div>
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${
@@ -500,7 +503,7 @@ export default function Landing() {
                   </div>
                   <div className="flex items-center gap-2 font-sans">
                     <span className="text-amber-700 font-semibold uppercase text-[10px] bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Medium</span>
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">Fixed</span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">Resolved</span>
                   </div>
                 </div>
               </div>
@@ -512,23 +515,23 @@ export default function Landing() {
                   isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-slate-900/80 border-slate-700'
                 }`}>
                   <div className="flex items-center gap-3">
-                    <span className="text-emerald-600 font-bold">SOC 2 CC7.2</span>
+                    <span className="text-emerald-600 font-bold">TESTCASE_UPDATED</span>
                     <span className={`font-sans font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                      Immutable audit event committed: TESTCASE_BULK_EXECUTE
+                      TC-002 changed from In Progress to Passed
                     </span>
                   </div>
-                  <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Just now · SHA-256 Valid</span>
+                  <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Just now</span>
                 </div>
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${
                   isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-slate-900/80 border-slate-700'
                 }`}>
                   <div className="flex items-center gap-3">
-                    <span className="text-emerald-600 font-bold">GDPR Art. 20</span>
+                    <span className="text-emerald-600 font-bold">MEMBER_ADDED</span>
                     <span className={`font-sans font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                      Self-service data portability archive downloaded
+                      New Viewer added to Acme Corp
                     </span>
                   </div>
-                  <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Today · Verified</span>
+                  <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Today</span>
                 </div>
               </div>
             )}
@@ -537,8 +540,8 @@ export default function Landing() {
       </section>
 
       {/* Core Capabilities Section */}
-      <section id="capabilities" className="py-20 md:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-16">
+      <section id="capabilities" className="py-14 md:py-20 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14">
+        <div className="text-center max-w-5xl mx-auto mb-12">
           <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4 border ${
             isLight ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-800 border-slate-700 text-blue-400'
           }`}>
@@ -568,10 +571,10 @@ export default function Landing() {
               <Briefcase size={22} />
             </div>
             <h3 className={`text-lg font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Isolated Workspaces & RBAC
+              Separate Workspaces & Roles
             </h3>
             <p className={`text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Create isolated workspaces for clients or departments. Assign granular roles (Admin, QA Lead, Member, Viewer, Auditor) with strictly partitioned access permissions.
+              Create a workspace for each client or department. Make each person an Owner, Member or Viewer, or create your own roles. People only see the workspaces they belong to.
             </p>
           </div>
 
@@ -609,7 +612,7 @@ export default function Landing() {
               Excel & CSV Bulk Integration
             </h3>
             <p className={`text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Import hundreds of test cases in seconds with automated schema validation. Export comprehensive execution spreadsheets with custom field mappings.
+              Import hundreds of test cases or defects from Excel or CSV. Export them again at any time, or download a template to start from.
             </p>
           </div>
 
@@ -625,10 +628,10 @@ export default function Landing() {
               <Bug size={22} />
             </div>
             <h3 className={`text-lg font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Defect Lifecycle & Image Proof
+              Defect Tracking & Screenshots
             </h3>
             <p className={`text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              File bugs directly with severity classifications, reproduction steps, assignee tagging, and clipboard screenshot paste uploads.
+              Report defects with severity, priority, steps, an assignee and screenshots, and link them to the test case that failed.
             </p>
           </div>
 
@@ -663,21 +666,21 @@ export default function Landing() {
               <ShieldCheck size={22} />
             </div>
             <h3 className={`text-lg font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              SOC 2 & ISO 27001 Evidence
+              Protected Audit Log
             </h3>
             <p className={`text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Tamper-resistant append-only audit trail records every user action and data change. Export audit reports in CSV and JSON formats for compliance auditors.
+              The database records every data change with the person and time, and links entries with SHA-256 so edits can be detected. Export it as CSV or JSON for an auditor.
             </p>
           </div>
         </div>
       </section>
 
       {/* 5-Step Workflow Guide with Lighter, Crisp Styling */}
-      <section id="workflow-steps" className={`py-20 md:py-24 border-y transition-colors ${
+      <section id="workflow-steps" className={`py-14 md:py-20 border-y transition-colors ${
         isLight ? 'bg-slate-100/60 border-slate-200' : 'bg-slate-800/40 border-slate-800'
       }`}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14">
+          <div className="text-center max-w-5xl mx-auto mb-12">
             <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4 border ${
               isLight ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-800 border-slate-700 text-blue-400'
             }`}>
@@ -694,9 +697,9 @@ export default function Landing() {
             </p>
           </div>
 
-          <div className="space-y-5">
+          <div className="grid gap-5 xl:grid-cols-5">
             {/* Step 1 */}
-            <div className={`border rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-start gap-6 transition-all ${
+            <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-blue-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-blue-500/40'
@@ -704,23 +707,23 @@ export default function Landing() {
               <div className="w-12 h-12 rounded-xl bg-blue-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-600/25">
                 01
               </div>
-              <div className="flex-1">
+              <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   Create Workspace & Invite Team Members
                 </h3>
-                <p className={`text-sm leading-relaxed mb-4 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Set up your organization's workspace. Invite QA engineers, developers, and product leads with customized role-based permissions (Admin, QA Lead, Member, Viewer, or Compliance Auditor).
+                <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  Create a workspace, then invite people by email and choose their role: Owner, Member, Viewer or your own. They open the link in the email, set a password and join with that role.
                 </p>
-                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-lg border ${
+                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
                   isLight ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-blue-950/60 text-blue-400 border-blue-900/60'
                 }`}>
-                  <Users size={12} /> Navigation: Workspace &gt; New Workspace &gt; Invite Member
+                  <Users size={12} className="flex-shrink-0" /> Workspace &gt; Send Email Invite
                 </div>
               </div>
             </div>
 
             {/* Step 2 */}
-            <div className={`border rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-start gap-6 transition-all ${
+            <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-indigo-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-indigo-500/40'
@@ -728,23 +731,23 @@ export default function Landing() {
               <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-indigo-600/25">
                 02
               </div>
-              <div className="flex-1">
+              <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   Structure Projects & Release Cycles
                 </h3>
-                <p className={`text-sm leading-relaxed mb-4 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                   Organize your quality assurance efforts by Project (e.g. Mobile App, Billing Gateway) and define release cycles (e.g. v2.4.0 Release, Sprint 14). Releases group test cases and defects into distinct milestone containers.
                 </p>
-                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-lg border ${
+                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
                   isLight ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-indigo-950/60 text-indigo-400 border-indigo-900/60'
                 }`}>
-                  <Folder size={12} /> Navigation: Projects &gt; Create Project &gt; Add Release
+                  <Folder size={12} className="flex-shrink-0" /> Projects &gt; New Project &gt; Add
                 </div>
               </div>
             </div>
 
             {/* Step 3 */}
-            <div className={`border rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-start gap-6 transition-all ${
+            <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-emerald-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-emerald-500/40'
@@ -752,23 +755,23 @@ export default function Landing() {
               <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-emerald-600/25">
                 03
               </div>
-              <div className="flex-1">
+              <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   Author or Bulk-Import Test Cases
                 </h3>
-                <p className={`text-sm leading-relaxed mb-4 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Write detailed test specifications with preconditions, execution steps, expected results, and assignees. Or import existing test suites in one click using Excel (.xlsx) / CSV file upload.
+                <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  Write test cases with steps, expected results and an assignee. Or import existing ones from an Excel (.xlsx) or CSV file.
                 </p>
-                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-lg border ${
+                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
                   isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-emerald-950/60 text-emerald-400 border-emerald-900/60'
                 }`}>
-                  <FileSpreadsheet size={12} /> Navigation: Release &gt; Test Cases &gt; Import Excel
+                  <FileSpreadsheet size={12} className="flex-shrink-0" /> Release &gt; Test Cases &gt; Import
                 </div>
               </div>
             </div>
 
             {/* Step 4 */}
-            <div className={`border rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-start gap-6 transition-all ${
+            <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-amber-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-amber-500/40'
@@ -776,23 +779,23 @@ export default function Landing() {
               <div className="w-12 h-12 rounded-xl bg-amber-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-amber-600/25">
                 04
               </div>
-              <div className="flex-1">
+              <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   Execute Test Runs & File Defects
                 </h3>
-                <p className={`text-sm leading-relaxed mb-4 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Run test passes and mark results in real time. If a case fails, file a defect directly with severity, reproduction steps, and screenshot attachments. Track defects through Open, In Progress, Resolved, and Closed states.
+                <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  Mark each test case as Passed, Failed or Blocked. If one fails, report a defect with severity, steps and screenshots. Follow it from Open through Ready for Test to Resolved and Closed.
                 </p>
-                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-lg border ${
+                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
                   isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-amber-950/60 text-amber-400 border-amber-900/60'
                 }`}>
-                  <Bug size={12} /> Navigation: Release &gt; Defects &gt; New Defect
+                  <Bug size={12} className="flex-shrink-0" /> Release &gt; Defects &gt; Report Defect
                 </div>
               </div>
             </div>
 
             {/* Step 5 */}
-            <div className={`border rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-start gap-6 transition-all ${
+            <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-purple-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-purple-500/40'
@@ -800,17 +803,17 @@ export default function Landing() {
               <div className="w-12 h-12 rounded-xl bg-purple-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-purple-600/25">
                 05
               </div>
-              <div className="flex-1">
+              <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                  Analyze Quality Metrics & Export Audit Evidence
+                  Review Results & Export the Audit Log
                 </h3>
-                <p className={`text-sm leading-relaxed mb-4 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Use the Dashboard's Workspace, Project, and Release cascading filters to evaluate pass rates and defect severity trends. Download tamper-evident SOC 2 / ISO 27001 audit logs in JSON or CSV format.
+                <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  Filter the Dashboard by workspace, project and release to see pass rates and open defects. On the Compliance page, check that the audit log is intact and export it.
                 </p>
-                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-lg border ${
+                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
                   isLight ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-purple-950/60 text-purple-400 border-purple-900/60'
                 }`}>
-                  <ShieldCheck size={12} /> Navigation: Compliance &gt; Export Audit Report
+                  <ShieldCheck size={12} className="flex-shrink-0" /> Compliance &gt; Export CSV
                 </div>
               </div>
             </div>
@@ -819,44 +822,26 @@ export default function Landing() {
       </section>
 
       {/* Security & International Standards Banner */}
-      <section id="security" className="py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="security" className="py-14 md:py-20 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14">
         <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 border border-slate-800 rounded-3xl p-8 sm:p-12 text-center md:text-left relative overflow-hidden shadow-2xl text-white">
           <div className="absolute right-0 top-0 w-96 h-96 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
 
-          <div className="relative z-10 max-w-2xl">
+          <div className="relative z-10 grid lg:grid-cols-2 gap-x-16 items-center">
+            <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-semibold mb-6 border border-blue-400/30">
               <ShieldCheck size={14} className="text-emerald-400" />
-              <span>International Security Standards</span>
+              <span>Security</span>
             </div>
 
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Enterprise Readiness & Global Regulatory Compliance
+              Security Controls That Support Your Compliance Work
             </h2>
 
             <p className="mt-4 text-base text-slate-300 leading-relaxed">
-              QA Nexus is engineered to meet rigorous international security criteria out of the box:
+              These controls help with SOC 2, ISO 27001 and GDPR. QA Nexus itself is not certified.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 my-8 text-xs font-semibold text-slate-200">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
-                <span>SOC 2 Type II Append-Only Ledger</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
-                <span>ISO/IEC 27001:2022 Access Governance</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
-                <span>GDPR Art. 17 Erasure &amp; Art. 20 Portability</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
-                <span>OWASP ASVS Inactivity Screen Obscuration</span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap justify-center md:justify-start gap-4 mt-8">
               {loading ? (
                 <div className="w-48 h-10 bg-slate-800 rounded-xl animate-pulse" />
               ) : user ? (
@@ -883,6 +868,26 @@ export default function Landing() {
                 </button>
               )}
             </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-10 lg:mt-0 text-sm text-left font-semibold text-slate-200">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
+                <span>Audit log protected with SHA-256</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
+                <span>Access by role, enforced in the database</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
+                <span>Download or erase your personal data</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
+                <span>Screen lock after inactivity</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -894,7 +899,7 @@ export default function Landing() {
           isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-800'
         }`}
       >
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14">
           <div className={`rounded-2xl border p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 transition-all ${
             isLight
               ? 'bg-white border-slate-200 shadow-sm'
@@ -944,7 +949,7 @@ export default function Landing() {
                   </svg>
                 </a>
               </div>
-              <p className={`text-sm mt-2 leading-relaxed max-w-2xl ${
+              <p className={`text-sm mt-2 leading-relaxed ${
                 isLight ? 'text-slate-600' : 'text-slate-300'
               }`}>
                 Designer and developer of QA Nexus — a unified quality management platform for test planning, execution tracking, defect traceability, and compliance auditing.
@@ -958,7 +963,7 @@ export default function Landing() {
       <footer className={`border-t py-12 text-xs transition-colors ${
         isLight ? 'bg-white border-slate-200 text-slate-500' : 'bg-slate-950 border-slate-800 text-slate-400'
       }`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2.5">
             <div className="w-6 h-6 bg-blue-600 rounded-md flex items-center justify-center text-white">
               <Beaker size={14} />

@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { TestCase, Defect, Project, Release } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
-import { logSecurityEvent } from '../lib/auditLogger';
 import { stripDangerousTags, truncateSafe } from '../lib/securitySanitizer';
 
 const highestDisplayNumber = (items: { displayId?: string }[], prefix: string) =>
@@ -161,18 +160,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     }
     if (data) {
       setProjects(prev => [...prev, data]);
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'PROJECT_CREATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'project',
-          resourceId: data.id,
-          details: { projectName: data.name, teamId: data.teamId }
-        });
-      }
     }
   };
 
@@ -184,18 +171,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.from('projects').update(cleanUpdates).eq('id', id).select().single();
     if (data) {
       setProjects(prev => prev.map(p => p.id === id ? data : p));
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'PROJECT_UPDATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'project',
-          resourceId: id,
-          details: { updatedFields: Object.keys(updates) }
-        });
-      }
     }
   };
 
@@ -214,18 +189,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       setProjects(prev => prev.filter(p => p.id !== id));
       setReleases(prev => prev.filter(r => r.projectId !== id));
 
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'PROJECT_DELETED',
-          category: 'data_mutation',
-          severity: 'warn',
-          resourceType: 'project',
-          resourceId: id,
-          details: { cascadedReleasesDeleted: true }
-        });
-      }
     } catch (err: any) {
       console.error("Delete project exception:", err);
       throw err;
@@ -241,18 +204,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.from('releases').insert(cleanRelease).select().single();
     if (data) {
       setReleases(prev => [...prev, data]);
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'RELEASE_CREATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'release',
-          resourceId: data.id,
-          details: { releaseName: data.name, projectId: data.projectId, status: data.status }
-        });
-      }
     }
   };
 
@@ -265,18 +216,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.from('releases').update(cleanUpdates).eq('id', id).select().single();
     if (data) {
       setReleases(prev => prev.map(r => r.id === id ? data : r));
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'RELEASE_UPDATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'release',
-          resourceId: id,
-          details: { updatedFields: Object.keys(updates) }
-        });
-      }
     }
   };
 
@@ -294,18 +233,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       
       setReleases(prev => prev.filter(r => r.id !== id));
 
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'RELEASE_DELETED',
-          category: 'data_mutation',
-          severity: 'warn',
-          resourceType: 'release',
-          resourceId: id,
-          details: { releaseId: id }
-        });
-      }
     } catch (err: any) {
       console.error("Delete release exception:", err);
       throw err;
@@ -335,18 +262,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.from('testCases').insert(sanitizedTC).select().single();
     if (data) {
       setTestCases(prev => [...prev, data]);
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'TESTCASE_CREATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'test_case',
-          resourceId: data.id,
-          details: { displayId: data.displayId, title: data.title, releaseId: data.releaseId }
-        });
-      }
     }
   };
 
@@ -364,18 +279,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase.from('testCases').update(sanitizedUpdates).eq('id', id).select().single();
     if (data) {
       setTestCases(prev => prev.map(t => t.id === id ? data : t));
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'TESTCASE_UPDATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'test_case',
-          resourceId: id,
-          details: { updatedFields: Object.keys(updates), status: data.status }
-        });
-      }
     }
   };
 
@@ -387,18 +290,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       alert("Failed to delete test case: " + error.message);
     } else {
       setTestCases(prev => prev.filter(t => t.id !== id));
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'TESTCASE_DELETED',
-          category: 'data_mutation',
-          severity: 'warn',
-          resourceType: 'test_case',
-          resourceId: id,
-          details: { displayId: targetCase?.displayId, title: targetCase?.title }
-        });
-      }
     }
   };
 
@@ -443,18 +334,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
 
     if (successfulIds.length > 0) {
       setTestCases(prev => prev.filter(t => !successfulIds.includes(t.id)));
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'TESTCASE_BULK_DELETED',
-          category: 'data_mutation',
-          severity: 'warn',
-          resourceType: 'test_case',
-          resourceId: 'bulk',
-          details: { count: successfulIds.length, ids: successfulIds }
-        });
-      }
     }
 
     if (hasError) {
@@ -487,18 +366,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     }
     if (data) {
       setDefects(prev => [...prev, data]);
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'DEFECT_CREATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'defect',
-          resourceId: data.id,
-          details: { displayId: data.displayId, title: data.title, severity: data.severity }
-        });
-      }
     }
   };
 
@@ -517,18 +384,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     }
     if (data) {
       setDefects(prev => prev.map(d => d.id === id ? data : d));
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'DEFECT_UPDATED',
-          category: 'data_mutation',
-          severity: 'info',
-          resourceType: 'defect',
-          resourceId: id,
-          details: { updatedFields: Object.keys(updates), status: data.status, severity: data.severity }
-        });
-      }
     }
   };
 
@@ -536,18 +391,6 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     const targetDefect = defects.find(d => d.id === id);
     await supabase.from('defects').delete().eq('id', id);
     setDefects(prev => prev.filter(d => d.id !== id));
-    if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        action: 'DEFECT_DELETED',
-        category: 'data_mutation',
-        severity: 'warn',
-        resourceType: 'defect',
-        resourceId: id,
-        details: { displayId: targetDefect?.displayId, title: targetDefect?.title }
-      });
-    }
   };
 
   return (

@@ -2,7 +2,6 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Team, TeamMember, WorkspaceInvite } from '../types';
 import { useAuth } from './AuthContext';
-import { logSecurityEvent } from '../lib/auditLogger';
 
 interface WorkspaceContextType {
   teams: Team[];
@@ -207,18 +206,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setMyRoles(prev => ({ ...prev, [newTeam.id]: 'owner' }));
     if (!activeTeam) setActiveTeam(newTeam);
 
-    if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        action: 'WORKSPACE_CREATED',
-        category: 'access_control',
-        severity: 'info',
-        resourceType: 'workspace',
-        resourceId: newTeam.id,
-        details: { workspaceName: newTeam.name }
-      });
-    }
     
     return newTeam;
   };
@@ -245,18 +232,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return next;
       });
 
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'WORKSPACE_DELETED',
-          category: 'access_control',
-          severity: 'warn',
-          resourceType: 'workspace',
-          resourceId: id,
-          details: { workspaceId: id }
-        });
-      }
       
     } catch (err: any) {
       console.error("Delete team exception:", err);
@@ -363,18 +338,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { success: true, emailSent: false, message: `${trimmedEmail} is already in this workspace.` };
       }
 
-      if (user) {
-        logSecurityEvent({
-          actorId: user.id,
-          actorEmail: user.email || 'user',
-          action: 'TEAM_MEMBER_INVITED',
-          category: 'access_control',
-          severity: 'info',
-          resourceType: 'team_member',
-          resourceId: trimmedEmail,
-          details: { targetEmail: trimmedEmail, assignedRole: role, teamId }
-        });
-      }
 
       if (teamId === activeTeam?.id) {
         await Promise.all([fetchTeamMembers(teamId), fetchPendingInvites(teamId)]);
@@ -449,18 +412,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setMyRoles(prev => ({ ...prev, [teamId]: newRole }));
     }
 
-    if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        action: 'MEMBER_ROLE_UPDATED',
-        category: 'access_control',
-        severity: 'info',
-        resourceType: 'team_member',
-        resourceId: userId,
-        details: { teamId, newRole }
-      });
-    }
   };
 
   const transferWorkspaceOwnership = async (teamId: string, newOwnerUserId: string, currentUserId?: string) => {
@@ -472,18 +423,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       await updateTeamMemberRole(teamId, currentUserId, 'member');
     }
 
-    if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        action: 'WORKSPACE_OWNERSHIP_TRANSFERRED',
-        category: 'access_control',
-        severity: 'warn',
-        resourceType: 'workspace',
-        resourceId: teamId,
-        details: { newOwnerUserId, previousOwnerUserId: currentUserId }
-      });
-    }
   };
 
   const removeTeamMember = async (teamId: string, userId: string) => {
@@ -495,18 +434,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (error) throw error;
     setTeamMembers(prev => prev.filter(m => m.userId !== userId));
 
-    if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        action: 'MEMBER_REMOVED',
-        category: 'access_control',
-        severity: 'warn',
-        resourceType: 'team_member',
-        resourceId: userId,
-        details: { teamId }
-      });
-    }
   };
 
   return (

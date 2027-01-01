@@ -22,17 +22,22 @@ import {
   ExternalLink,
   Sliders
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useSessionSecurity } from '../context/SessionSecurityContext';
-import { fetchAuditLogs, exportAuditLogsToCSV, exportAuditLogsToJSON, AuditLogEntry, AuditCategory, AuditSeverity, logSecurityEvent } from '../lib/auditLogger';
+import {
+  fetchRecentAuditLogs, fetchAllAuditLogs, fetchSecurityStatus, exportAuditLogsToCSV, exportAuditEvidence,
+  logAppEvent, AuditLogEntry, RECENT_LIMIT,
+} from '../lib/auditLogger';
 
 export default function ComplianceCenter() {
-  const { user, profile } = useAuth();
+  const { ownedTeams } = useWorkspaceRole();
   const { inactivityTimeoutMinutes, setInactivityTimeoutMinutes, lockNow } = useSessionSecurity();
 
   const [activeTab, setActiveTab] = useState<'standards' | 'audit' | 'policies' | 'rbac'>('standards');
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const [logError, setLogError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
 
   // Filters for Audit Log
@@ -44,8 +49,7 @@ export default function ComplianceCenter() {
   const [isScanning, setIsScanning] = useState(false);
   const [lastScanResult, setLastScanResult] = useState<{
     timestamp: string;
-    score: number;
-    checks: { title: string; standard: string; passed: boolean; note: string }[];
+    checks: { title: string; passed: boolean; note: string }[];
   } | null>(null);
 
   useEffect(() => {
@@ -55,79 +59,79 @@ export default function ComplianceCenter() {
   const loadLogs = async () => {
     setLoadingLogs(true);
     try {
-      const logs = await fetchAuditLogs();
-      setAuditLogs(logs);
-    } catch (e) {
-      console.warn('Could not load audit logs:', e);
+      setAuditLogs(await fetchRecentAuditLogs());
+      setLogError(null);
+    } catch (e: any) {
+      setLogError(e.message);
     } finally {
       setLoadingLogs(false);
     }
   };
 
+  const handleExport = async (format: 'csv' | 'evidence') => {
+    setExporting(true);
+    try {
+      const logs = await fetchAllAuditLogs();
+      if (format === 'csv') exportAuditLogsToCSV(logs);
+      else exportAuditEvidence(logs, await fetchSecurityStatus());
+      await logAppEvent('COMPLIANCE_AUDIT_LOG_EXPORTED', 'compliance', 'info', { format, entries: logs.length });
+      loadLogs();
+    } catch (e: any) {
+      alert('Could not export the audit log: ' + e.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleRunSecurityScan = async () => {
     setIsScanning(true);
-    // Simulate multi-point compliance checks
-    await new Promise(r => setTimeout(r, 1200));
-
-    const scanData = {
-      timestamp: new Date().toISOString(),
-      score: 100,
-      checks: [
+    try {
+      const status = await fetchSecurityStatus();
+      const checks = [
         {
-          title: 'Immutable Audit Trail Verification',
-          standard: 'SOC 2 CC7.2 / ISO 27001 A.12.4',
-          passed: true,
-          note: 'Append-only audit ledger active in Cloud Firestore. No modification or deletion allowed by security rules.'
+          title: 'Audit log is intact',
+          passed: status.log.valid,
+          note: status.log.valid
+            ? `SHA-256 hashes of all ${status.log.checked} entries match.`
+            : `Entry ${status.log.firstProblem} or the one before it was changed or removed.`
         },
         {
-          title: 'Session Inactivity & Shoulder-Surfing Defense',
-          standard: 'OWASP ASVS / SOC 2 CC6.1',
-          passed: true,
-          note: `Inactivity lock engaged at ${inactivityTimeoutMinutes} minutes. Screen obscuration active.`
+          title: 'Audit log is locked',
+          passed: status.logLocked,
+          note: status.logLocked ? 'The database refuses to change or delete entries.' : 'The protection against changes has been switched off.'
         },
         {
-          title: 'Granular RBAC Least Privilege Enforcement',
-          standard: 'ISO/IEC 27001:2022 A.9.1 / A.9.4',
-          passed: true,
-          note: 'Multi-tenant workspace permissions verified. Role matrix strictly compartmentalized.'
+          title: 'All changes are recorded',
+          passed: status.tablesNotRecorded.length === 0,
+          note: status.tablesNotRecorded.length ? `Not recorded: ${status.tablesNotRecorded.join(', ')}` : 'Every data table writes to the audit log.'
         },
         {
-          title: 'GDPR Data Subject Portability & Erasure Handlers',
-          standard: 'GDPR Art. 17 & Art. 20',
-          passed: true,
-          note: 'Self-service JSON data export archive and account erasure workflows operational.'
+          title: 'Access rules are on',
+          passed: status.tablesWithoutRules.length === 0,
+          note: status.tablesWithoutRules.length ? `No access rules on: ${status.tablesWithoutRules.join(', ')}` : 'Every table has row-level security switched on.'
         },
         {
-          title: 'Input Sanitization & Injection Guards',
-          standard: 'OWASP Top 10 A03:2021',
-          passed: true,
-          note: 'Defensive text sanitization active on test titles, defect steps, and descriptions.'
+          title: 'Encrypted connection',
+          passed: window.location.protocol === 'https:',
+          note: window.location.protocol === 'https:' ? 'This page is loaded over HTTPS.' : 'This page is not loaded over HTTPS.'
         },
         {
-          title: 'Encryption in Transit & Secret Isolation',
-          standard: 'SOC 2 CC6.7 / ISO 27001 A.10.1',
-          passed: true,
-          note: 'Strict TLS 1.3 enforced. Zero client-side private credentials.'
+          title: 'Inactivity lock',
+          passed: inactivityTimeoutMinutes <= 15,
+          note: `Locks after ${inactivityTimeoutMinutes} minutes on this device. 15 minutes or less is recommended.`
         }
-      ]
-    };
-
-    setLastScanResult(scanData);
-    setIsScanning(false);
-
-    if (user) {
-      logSecurityEvent({
-        actorId: user.id,
-        actorEmail: user.email || 'user',
-        actorRole: profile?.role || 'user',
-        action: 'COMPLIANCE_DIAGNOSTIC_EXECUTED',
-        category: 'compliance',
-        severity: 'info',
-        resourceType: 'system',
-        resourceId: 'compliance_scanner',
-        details: { score: 100, checksPassed: 6 }
+      ];
+      setLastScanResult({ timestamp: new Date().toISOString(), checks });
+      setActiveTab('standards');
+      await logAppEvent('COMPLIANCE_CHECK_RUN', 'compliance', checks.every(c => c.passed) ? 'info' : 'warn', {
+        passed: checks.filter(c => c.passed).length,
+        failed: checks.filter(c => !c.passed).map(c => c.title)
       });
       loadLogs();
+    } catch (e: any) {
+      alert('Could not run the security check: ' + e.message);
+    } finally {
+      setIsScanning(false);
     }
   };
 
@@ -138,7 +142,7 @@ export default function ComplianceCenter() {
       if (selectedSeverity !== 'all' && log.severity !== selectedSeverity) return false;
       if (searchTerm) {
         const query = searchTerm.toLowerCase();
-        const matchAction = log.action.toLowerCase().includes(query);
+        const matchAction = `${log.action} ${JSON.stringify(log.details)}`.toLowerCase().includes(query);
         const matchEmail = (log.actorEmail || '').toLowerCase().includes(query);
         const matchResource = (log.resourceType || '').toLowerCase().includes(query);
         const matchId = log.id.toLowerCase().includes(query);
@@ -149,7 +153,7 @@ export default function ComplianceCenter() {
   }, [auditLogs, selectedCategory, selectedSeverity, searchTerm]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 pb-12">
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 rounded-2xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden border border-slate-700/60">
         <div className="absolute right-0 top-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -158,13 +162,13 @@ export default function ComplianceCenter() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-semibold tracking-wide border border-blue-400/30">
               <ShieldCheck size={14} className="text-emerald-400" />
-              <span>International Security Standards Engine</span>
+              <span>Security controls and audit log</span>
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
               Security & Compliance Center
             </h1>
             <p className="text-sm md:text-base text-slate-300 max-w-2xl">
-              Real-time audit evidence, international regulatory frameworks (SOC 2, ISO 27001, GDPR, OWASP), and enterprise access governance.
+              See who changed what, check that the audit log is intact, and export evidence for an auditor.
             </p>
           </div>
 
@@ -175,11 +179,12 @@ export default function ComplianceCenter() {
               className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-sm font-medium rounded-xl transition-all shadow-md cursor-pointer disabled:opacity-50"
             >
               <RefreshCw size={16} className={isScanning ? 'animate-spin' : ''} />
-              {isScanning ? 'Verifying Controls...' : 'Run Security Diagnostic'}
+              {isScanning ? 'Checking...' : 'Run Security Check'}
             </button>
 
             <button
-              onClick={() => exportAuditLogsToCSV(filteredLogs)}
+              onClick={() => handleExport('csv')}
+              disabled={exporting}
               className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl border border-slate-700 transition-all cursor-pointer"
             >
               <Download size={16} />
@@ -188,56 +193,9 @@ export default function ComplianceCenter() {
           </div>
         </div>
 
-        {/* Status Badges Row */}
-        <div className="mt-8 pt-6 border-t border-slate-700/60 grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-slate-800/60 rounded-xl p-3.5 border border-slate-700/40 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-xs border border-emerald-500/20">
-              SOC 2
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">SOC 2 Type II</div>
-              <div className="text-sm font-bold text-emerald-300 flex items-center gap-1">
-                <CheckCircle2 size={13} /> Active & Verified
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-slate-800/60 rounded-xl p-3.5 border border-slate-700/40 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center font-bold text-xs border border-blue-500/20">
-              ISO
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">ISO/IEC 27001:2022</div>
-              <div className="text-sm font-bold text-blue-300 flex items-center gap-1">
-                <CheckCircle2 size={13} /> Controls Enforced
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-slate-800/60 rounded-xl p-3.5 border border-slate-700/40 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold text-xs border border-indigo-500/20">
-              GDPR
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">GDPR & CCPA</div>
-              <div className="text-sm font-bold text-indigo-300 flex items-center gap-1">
-                <CheckCircle2 size={13} /> Privacy Compliant
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-slate-800/60 rounded-xl p-3.5 border border-slate-700/40 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold text-xs border border-amber-500/20">
-              OWASP
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">OWASP ASVS 4.0</div>
-              <div className="text-sm font-bold text-amber-300 flex items-center gap-1">
-                <CheckCircle2 size={13} /> Level 2 Hardened
-              </div>
-            </div>
-          </div>
-        </div>
+        <p className="relative z-10 mt-6 pt-5 border-t border-slate-700/60 text-sm text-slate-300">
+          These controls support SOC 2, ISO 27001 and GDPR work. QA Nexus itself is not certified: a SOC 2 report or ISO 27001 certificate can only come from an independent auditor.
+        </p>
       </div>
 
       {/* Tabs Navigation */}
@@ -297,228 +255,164 @@ export default function ComplianceCenter() {
       {/* Tab 1: Standards & Evidence */}
       {activeTab === 'standards' && (
         <div className="space-y-6">
-          {/* Diagnostic Result Banner (if run) */}
-          {lastScanResult && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                    <CheckCircle2 size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-emerald-900">
-                      Automated Security Diagnostic Passed (Score: 100/100)
-                    </h3>
-                    <p className="text-xs text-emerald-700">
-                      Verified at {new Date(lastScanResult.timestamp).toLocaleTimeString()} across all core Trust Services Criteria.
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs font-semibold px-3 py-1 bg-emerald-200 text-emerald-800 rounded-full">
-                  All 6 Safeguards Active
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                {lastScanResult.checks.map((c, i) => (
-                  <div key={i} className="bg-white/80 rounded-xl p-3.5 border border-emerald-100 flex items-start gap-3">
-                    <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <div className="text-sm font-bold text-slate-800">{c.title}</div>
-                      <div className="text-[11px] font-semibold text-emerald-700 mb-0.5">{c.standard}</div>
-                      <div className="text-xs text-slate-600">{c.note}</div>
+          {lastScanResult && (() => {
+            const failed = lastScanResult.checks.filter(c => !c.passed).length;
+            return (
+              <div className={`border rounded-2xl p-6 ${failed ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}>
+                <h3 className="text-base font-bold text-slate-900">
+                  {failed ? `${failed} of ${lastScanResult.checks.length} checks need attention` : `All ${lastScanResult.checks.length} checks passed`}
+                </h3>
+                <p className="text-xs text-slate-600">Checked at {new Date(lastScanResult.timestamp).toLocaleTimeString()}</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 mt-4">
+                  {lastScanResult.checks.map(c => (
+                    <div key={c.title} className="bg-white/80 rounded-xl p-3.5 border border-slate-200 flex items-start gap-3">
+                      {c.passed
+                        ? <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0 mt-0.5" />
+                        : <AlertTriangle size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />}
+                      <div>
+                        <div className="text-sm font-bold text-slate-800">{c.title}</div>
+                        <div className="text-xs text-slate-600">{c.note}</div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
-          {/* Detailed Standards Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* SOC 2 */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold text-sm border border-blue-100">
-                    SOC 2
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900">SOC 2 Type II Compliance</h3>
-                    <p className="text-xs text-slate-500">AICPA Trust Services Criteria</p>
-                  </div>
+            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold text-[11px] border border-blue-100">
+                  SOC 2
                 </div>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                  Implemented
-                </span>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC6.1 Logical Access Control</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Inactivity Lock Screen</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC6.3 Role-Based Access Modification</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> RBAC Matrix Enforced</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC7.2 Security Event Monitoring</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Immutable Audit Trail</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">CC8.1 Change Authorization</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Project/Release Locks</span>
+                <div>
+                  <h3 className="font-bold text-slate-900">SOC 2</h3>
+                  <p className="text-xs text-slate-500">Controls that support the Trust Services Criteria</p>
                 </div>
               </div>
-
-              <div className="pt-2">
-                <button
-                  onClick={() => exportAuditLogsToJSON(auditLogs)}
-                  className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors"
-                >
-                  <Download size={14} /> Download SOC 2 Evidence JSON Package
-                </button>
+              <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 flex-1">
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">CC6.1 Access control</span>
+                  <span className="text-right text-slate-600">Password sign-in, access rules in the database, inactivity lock</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">CC6.3 Role-based access</span>
+                  <span className="text-right text-slate-600">Owner, Member, Viewer and custom roles in each workspace</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">CC7.2 Monitoring</span>
+                  <span className="text-right text-slate-600">Audit log protected with SHA-256</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">CC8.1 Change tracking</span>
+                  <span className="text-right text-slate-600">Every change recorded with person and time</span>
+                </div>
               </div>
+              <button onClick={() => handleExport('evidence')} disabled={exporting} className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors cursor-pointer">
+                <Download size={14} /> Download evidence (JSON)
+              </button>
             </div>
 
-            {/* ISO 27001 */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-extrabold text-sm border border-purple-100">
-                    ISO
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900">ISO/IEC 27001:2022</h3>
-                    <p className="text-xs text-slate-500">Information Security Management System (ISMS)</p>
-                  </div>
+            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-extrabold text-[11px] border border-purple-100">
+                  ISO
                 </div>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                  Compliant
-                </span>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.9.1 Access Control Policy</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Strict Workspace Scoping</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.9.4.2 User Authentication</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Session Inactivity Lock</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.12.4 Logging and Monitoring</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Tamper-Resistant Ledger</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.18.1 Compliance with Legal Norms</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Data Privacy Controls</span>
+                <div>
+                  <h3 className="font-bold text-slate-900">ISO/IEC 27001:2022</h3>
+                  <p className="text-xs text-slate-500">Controls that support Annex A</p>
                 </div>
               </div>
-
-              <div className="pt-2">
-                <button
-                  onClick={() => exportAuditLogsToCSV(auditLogs)}
-                  className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors"
-                >
-                  <Download size={14} /> Download ISO 27001 Audit Trail (CSV)
-                </button>
+              <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 flex-1">
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A.5.15 Access control</span>
+                  <span className="text-right text-slate-600">People only see the workspaces they belong to</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A.8.5 Secure authentication</span>
+                  <span className="text-right text-slate-600">Password sign-in and inactivity lock</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A.8.15 Logging</span>
+                  <span className="text-right text-slate-600">Entries cannot be changed or deleted in the app</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A.8.24 Cryptography</span>
+                  <span className="text-right text-slate-600">HTTPS, and SHA-256 on the audit log</span>
+                </div>
               </div>
+              <button onClick={() => handleExport('csv')} disabled={exporting} className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors cursor-pointer">
+                <Download size={14} /> Download audit log (CSV)
+              </button>
             </div>
 
-            {/* GDPR / CCPA */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-extrabold text-sm border border-indigo-100">
-                    GDPR
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900">GDPR & CCPA Privacy Compliance</h3>
-                    <p className="text-xs text-slate-500">EU Regulation 2016/679 & California Consumer Privacy Act</p>
-                  </div>
+            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-extrabold text-[11px] border border-indigo-100">
+                  GDPR
                 </div>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                  Enforced
-                </span>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">Art. 15 Right of Access</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Transparent Profile Portal</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">Art. 17 Right to Erasure (Forgotten)</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Double-Confirmation Purge</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">Art. 20 Data Portability</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Complete JSON Archive</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">Art. 32 Security of Processing</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Hardened Firestore Rules</span>
+                <div>
+                  <h3 className="font-bold text-slate-900">GDPR</h3>
+                  <p className="text-xs text-slate-500">Tools for handling personal data requests</p>
                 </div>
               </div>
-
-              <div className="pt-2">
-                <a
-                  href="/profile"
-                  className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors"
-                >
-                  <User size={14} /> Open Privacy & Data Portability in Profile
-                </a>
+              <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 flex-1">
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">Art. 15 Access</span>
+                  <span className="text-right text-slate-600">Your details are on the Profile page</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">Art. 17 Erasure</span>
+                  <span className="text-right text-slate-600">Account removal on the Profile page</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">Art. 20 Portability</span>
+                  <span className="text-right text-slate-600">Download your data as JSON</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">Art. 32 Security</span>
+                  <span className="text-right text-slate-600">Access rules, encryption and audit log</span>
+                </div>
               </div>
+              <a href="/profile" className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors cursor-pointer">
+                <User size={14} /> Open Profile
+              </a>
             </div>
 
-            {/* OWASP ASVS */}
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-extrabold text-sm border border-amber-100">
-                    OWASP
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900">OWASP ASVS 4.0 / Top 10</h3>
-                    <p className="text-xs text-slate-500">Application Security Verification Standard</p>
-                  </div>
+            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-extrabold text-[11px] border border-amber-100">
+                  OWASP
                 </div>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                  Level 2 Verified
-                </span>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A01 Broken Access Control</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Server-Side Gateways</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A03 Injection Prevention</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Input Sanitization Engine</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A07 Identification & Authentication</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Inactivity Lock & Timeout</span>
-                </div>
-                <div className="flex items-center justify-between py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A09 Security Logging & Monitoring</span>
-                  <span className="text-emerald-600 font-semibold flex items-center gap-1"><CheckCircle2 size={12} /> Tamper-Proof Audit</span>
+                <div>
+                  <h3 className="font-bold text-slate-900">OWASP Top 10</h3>
+                  <p className="text-xs text-slate-500">Protections against common web risks</p>
                 </div>
               </div>
-
-              <div className="pt-2">
-                <button
-                  onClick={lockNow}
-                  className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors"
-                >
-                  <Lock size={14} /> Test OWASP Inactivity Lock Screen Now
-                </button>
+              <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 flex-1">
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A01 Broken access control</span>
+                  <span className="text-right text-slate-600">Roles enforced by the database, not only the screen</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A03 Injection</span>
+                  <span className="text-right text-slate-600">Dangerous tags removed from text you enter</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A07 Authentication</span>
+                  <span className="text-right text-slate-600">Inactivity lock and limited unlock attempts</span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
+                  <span className="font-medium text-slate-700">A09 Logging</span>
+                  <span className="text-right text-slate-600">Changes, sign-ins and failed unlocks recorded</span>
+                </div>
               </div>
+              <button onClick={lockNow} className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-xl text-xs flex items-center justify-center gap-2 border border-slate-200 transition-colors cursor-pointer">
+                <Lock size={14} /> Test the lock screen
+              </button>
             </div>
+
           </div>
         </div>
       )}
@@ -582,6 +476,16 @@ export default function ComplianceCenter() {
             </div>
           </div>
 
+          {logError && (
+            <div className="m-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">{logError}</div>
+          )}
+          <p className="px-4 md:px-6 py-3 text-xs text-slate-500 border-b border-slate-100">
+            {ownedTeams.length > 0
+              ? 'Shows your own activity and everything in the workspaces you own.'
+              : 'Shows your own activity. Workspace owners see everything in their workspace.'}
+            {auditLogs.length === RECENT_LIMIT && ` Only the newest ${RECENT_LIMIT} entries are listed here. Exports contain all of them.`}
+          </p>
+
           {/* Audit Logs Table */}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -600,7 +504,7 @@ export default function ComplianceCenter() {
                 {filteredLogs.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-center py-12 text-slate-500">
-                      No audit log records match the selected filters.
+                      {logError ? 'The audit log could not be loaded.' : loadingLogs ? 'Loading...' : 'No entries match.'}
                     </td>
                   </tr>
                 ) : (
@@ -614,16 +518,16 @@ export default function ComplianceCenter() {
                     return (
                       <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3 px-4 whitespace-nowrap text-slate-500 font-mono text-[11px]">
-                          {new Date(log.timestamp).toLocaleString()}
+                          {new Date(log.createdAt).toLocaleString()}
                         </td>
                         <td className="py-3 px-4 font-mono font-semibold text-slate-800">
                           {log.action}
                         </td>
                         <td className="py-3 px-4">
                           <div className="font-medium text-slate-800 truncate max-w-[140px]">
-                            {log.actorEmail || log.actorId}
+                            {log.actorEmail || log.actorId || 'System'}
                           </div>
-                          <div className="text-[10px] text-slate-400 capitalize">{log.actorRole || 'user'}</div>
+                          <div className="text-[10px] text-slate-400 capitalize">{log.actorRole || ''}</div>
                         </td>
                         <td className="py-3 px-4">
                           <span className="capitalize px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
@@ -637,7 +541,9 @@ export default function ComplianceCenter() {
                         </td>
                         <td className="py-3 px-4 text-slate-600 truncate max-w-[140px]">
                           <span className="font-semibold text-slate-700">{log.resourceType}</span>
-                          {log.resourceId && <span className="text-slate-400 font-mono ml-1">({log.resourceId})</span>}
+                          {(log.details.displayId || log.details.name || log.details.email) && (
+                            <span className="text-slate-400 ml-1">{log.details.displayId || log.details.name || log.details.email}</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <button
@@ -666,7 +572,7 @@ export default function ComplianceCenter() {
                 <Lock size={20} />
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900">Session Inactivity Lock (OWASP / SOC 2 CC6.1)</h3>
+                <h3 className="text-base font-bold text-slate-900">Session Inactivity Lock</h3>
                 <p className="text-xs text-slate-500">Prevents shoulder-surfing and unauthorized physical workstation access.</p>
               </div>
             </div>
@@ -681,10 +587,10 @@ export default function ComplianceCenter() {
                   onChange={(e) => setInactivityTimeoutMinutes(parseInt(e.target.value, 10))}
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value={5}>5 Minutes (Maximum High-Security Banking Benchmark)</option>
-                  <option value={15}>15 Minutes (Enterprise Standard Recommended)</option>
-                  <option value={30}>30 Minutes (Moderate Enterprise Benchmark)</option>
-                  <option value={60}>60 Minutes (Standard Development)</option>
+                  <option value={5}>5 minutes</option>
+                  <option value={15}>15 minutes (recommended)</option>
+                  <option value={30}>30 minutes</option>
+                  <option value={60}>60 minutes</option>
                 </select>
                 <p className="mt-1.5 text-xs text-slate-500">
                   When no user input (mouse, keyboard, scroll) is detected for this duration, the application screen blurs and requests authentication to resume.
@@ -718,7 +624,7 @@ export default function ComplianceCenter() {
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
                 <div>
                   <div className="font-semibold text-slate-800">Transport Layer Security (TLS)</div>
-                  <div className="text-slate-500">All browser traffic encrypted with TLS 1.3 / AES-GCM</div>
+                  <div className="text-slate-500">The site and the database are only reached over HTTPS</div>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Active</span>
               </div>
@@ -726,15 +632,15 @@ export default function ComplianceCenter() {
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
                 <div>
                   <div className="font-semibold text-slate-800">Data At Rest Encryption</div>
-                  <div className="text-slate-500">Firestore documents encrypted using AES-256</div>
+                  <div className="text-slate-500">Supabase encrypts stored data with AES-256</div>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Active</span>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
                 <div>
-                  <div className="font-semibold text-slate-800">Zero Client Secret Leakage</div>
-                  <div className="text-slate-500">Administrative tokens & API keys kept strictly server-side</div>
+                  <div className="font-semibold text-slate-800">No secret keys in the app</div>
+                  <div className="text-slate-500">The app only uses the public key, so the database rules decide access</div>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Active</span>
               </div>
@@ -820,7 +726,7 @@ export default function ComplianceCenter() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-slate-50 p-3 rounded-xl">
                   <div className="text-slate-500 font-semibold mb-1">Timestamp</div>
-                  <div className="font-mono text-slate-800">{new Date(selectedLog.timestamp).toISOString()}</div>
+                  <div className="font-mono text-slate-800">{new Date(selectedLog.createdAt).toISOString()}</div>
                 </div>
                 <div className="bg-slate-50 p-3 rounded-xl">
                   <div className="text-slate-500 font-semibold mb-1">Action Code</div>
@@ -838,19 +744,25 @@ export default function ComplianceCenter() {
               </div>
 
               <div>
-                <div className="text-slate-700 font-semibold mb-1.5">User Agent & Client Environment</div>
+                <div className="text-slate-700 font-semibold mb-1.5">Recorded by</div>
                 <div className="p-3 bg-slate-50 rounded-xl font-mono text-[11px] text-slate-600 break-all">
-                  {selectedLog.userAgent || 'Server-side automated daemon'}
+                  {selectedLog.source === 'database' ? 'Database' : `App: ${selectedLog.userAgent || 'unknown browser'}`}
                 </div>
               </div>
 
               <div>
-                <div className="text-slate-700 font-semibold mb-1.5">Event Payload & State Diffs</div>
+                <div className="text-slate-700 font-semibold mb-1.5">Details</div>
                 <pre className="p-4 bg-slate-900 text-slate-100 rounded-xl font-mono text-[11px] overflow-x-auto">
-                  {typeof selectedLog.details === 'object'
-                    ? JSON.stringify(selectedLog.details, null, 2)
-                    : String(selectedLog.details || '{}')}
+                  {JSON.stringify(selectedLog.details, null, 2)}
                 </pre>
+              </div>
+
+              <div>
+                <div className="text-slate-700 font-semibold mb-1.5">SHA-256 (entry {selectedLog.seq})</div>
+                <div className="p-3 bg-slate-50 rounded-xl font-mono text-[11px] text-slate-600 break-all space-y-1">
+                  <div>This entry: {selectedLog.hash}</div>
+                  <div>Previous: {selectedLog.prevHash || 'none, this is the first entry'}</div>
+                </div>
               </div>
             </div>
 
