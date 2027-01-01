@@ -3,6 +3,10 @@ import { TestCase, Defect, Project, Release } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { stripDangerousTags, truncateSafe } from '../lib/securitySanitizer';
+import { deleteImages } from '../lib/images';
+
+const droppedImages = (before: { imageUrls?: string[] } | undefined, after: { imageUrls?: string[] }) =>
+  (before?.imageUrls || []).filter(i => !(after.imageUrls || []).includes(i));
 
 const highestDisplayNumber = (items: { displayId?: string }[], prefix: string) =>
   items.reduce((max, item) => {
@@ -278,6 +282,7 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
 
     const { data } = await supabase.from('testCases').update(sanitizedUpdates).eq('id', id).select().single();
     if (data) {
+      if (updates.imageUrls) deleteImages(droppedImages(testCases.find(t => t.id === id), data));
       setTestCases(prev => prev.map(t => t.id === id ? data : t));
     }
   };
@@ -289,6 +294,7 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       console.error("Delete error:", error);
       alert("Failed to delete test case: " + error.message);
     } else {
+      deleteImages(targetCase?.imageUrls);
       setTestCases(prev => prev.filter(t => t.id !== id));
     }
   };
@@ -333,6 +339,7 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (successfulIds.length > 0) {
+      deleteImages(testCases.filter(t => successfulIds.includes(t.id)).flatMap(t => t.imageUrls || []));
       setTestCases(prev => prev.filter(t => !successfulIds.includes(t.id)));
     }
 
@@ -383,13 +390,20 @@ export function QAProvider({ children }: { children: React.ReactNode }) {
       alert('Failed to update defect: ' + error.message);
     }
     if (data) {
+      if (updates.imageUrls) deleteImages(droppedImages(defects.find(d => d.id === id), data));
       setDefects(prev => prev.map(d => d.id === id ? data : d));
     }
   };
 
   const deleteDefect = async (id: string) => {
     const targetDefect = defects.find(d => d.id === id);
-    await supabase.from('defects').delete().eq('id', id);
+    const { error } = await supabase.from('defects').delete().eq('id', id);
+    if (error) {
+      console.error('Delete error:', error);
+      alert('Failed to delete defect: ' + error.message);
+      return;
+    }
+    deleteImages(targetDefect?.imageUrls);
     setDefects(prev => prev.filter(d => d.id !== id));
   };
 

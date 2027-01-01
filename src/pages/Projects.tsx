@@ -4,7 +4,6 @@ import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useQA } from '../context/QAContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { Folder, Rocket, Plus, Edit2, Trash2, XCircle, Archive, ArchiveRestore, ChevronDown, ChevronRight } from 'lucide-react';
-import { useSettings } from '../context/SettingsContext';
 import ConfirmModal from '../components/ConfirmModal';
 import { Project, Release } from '../types';
 
@@ -13,7 +12,6 @@ export default function Projects() {
   const { projects, releases, addProject, updateProject, deleteProject, addRelease, updateRelease, deleteRelease } = useQA();
   const { teams, activeTeam } = useWorkspace();
   const { forTeam, editableTeams } = useWorkspaceRole();
-  const { settings, updateSettings } = useSettings();
   const [showArchived, setShowArchived] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [confirmModal, setConfirmModal] = useState<{isOpen: boolean, type: 'project' | 'release' | null, id: string | null, title: string, message: string}>({

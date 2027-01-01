@@ -82,6 +82,7 @@ export interface Defect {
 
 export interface AppRole {
   id: string;
+  teamId?: string | null;
   name: string;
   permissions: {
     manageSettings: boolean;
@@ -96,12 +97,10 @@ export interface AppRole {
 export interface AppSettings {
   id?: string;
   type: string;
+  teamId?: string | null;
   data: {
     testCasesHiddenColumns: string[];
     defectsHiddenColumns: string[];
     profileRestriction: 'none' | 'readonly' | 'hidden';
-    archivedWorkspaces?: string[];
-    archivedProjects?: string[];
-    archivedReleases?: string[];
   };
 }

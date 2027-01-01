@@ -23,8 +23,8 @@ export default function App() {
   return (
     <AuthProvider>
       <SessionSecurityProvider>
-        <SettingsProvider>
-          <WorkspaceProvider>
+        <WorkspaceProvider>
+          <SettingsProvider>
             <QAProvider>
               <InactivityLockModal />
               <BrowserRouter>
@@ -52,8 +52,8 @@ export default function App() {
                 </Routes>
               </BrowserRouter>
             </QAProvider>
-          </WorkspaceProvider>
-        </SettingsProvider>
+          </SettingsProvider>
+        </WorkspaceProvider>
       </SessionSecurityProvider>
     </AuthProvider>
   );

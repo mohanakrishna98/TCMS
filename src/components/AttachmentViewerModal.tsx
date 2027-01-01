@@ -1,4 +1,5 @@
 import React from 'react';
+import { useImageLinks } from '../lib/images';
 import { X, Download, ExternalLink, Image as ImageIcon } from 'lucide-react';
 
 interface AttachmentViewerModalProps {
@@ -13,9 +14,10 @@ export default function AttachmentViewerModal({
   isOpen,
   onClose,
   title,
-  urls,
+  urls: images,
   initialIndex = 0
 }: AttachmentViewerModalProps) {
+  const urls = useImageLinks(images, isOpen);
   const [currentIndex, setCurrentIndex] = React.useState(initialIndex);
 
   React.useEffect(() => {
@@ -26,7 +28,7 @@ export default function AttachmentViewerModal({
 
   if (!isOpen || urls.length === 0) return null;
 
-  const currentUrl = urls[currentIndex] || urls[0];
+  const currentUrl = urls[currentIndex] ?? urls[0];
 
   const handleDownload = async (url: string, index: number) => {
     try {
@@ -85,7 +87,7 @@ export default function AttachmentViewerModal({
               <span>Download</span>
             </button>
             <a
-              href={currentUrl}
+              href={currentUrl || undefined}
               target="_blank"
               rel="noopener noreferrer"
               className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
@@ -107,7 +109,7 @@ export default function AttachmentViewerModal({
         {/* Image Preview Body */}
         <div className="flex-1 bg-slate-950 flex items-center justify-center p-4 overflow-hidden min-h-[320px] max-h-[65vh]">
           <img
-            src={currentUrl}
+            src={currentUrl || undefined}
             alt={`Attachment ${currentIndex + 1}`}
             className="max-h-full max-w-full object-contain rounded-md shadow-lg select-none"
           />
@@ -127,7 +129,7 @@ export default function AttachmentViewerModal({
                     : 'border-slate-700 opacity-60 hover:opacity-100 hover:border-slate-500'
                 }`}
               >
-                <img src={url} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
+                <img src={url || undefined} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
                 <span className="absolute bottom-0.5 right-0.5 bg-black/70 text-[9px] font-mono text-white px-1 rounded">
                   {idx + 1}
                 </span>
