@@ -143,24 +143,24 @@ export default function Landing() {
         <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14 h-20 flex items-center justify-between">
           {/* Logo */}
           <div 
-            className="flex items-center gap-3 cursor-pointer select-none" 
+            className="flex items-center gap-2 sm:gap-3 cursor-pointer select-none" 
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
-            <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-md shadow-blue-600/25 text-white">
+            <div className="w-10 h-10 flex-shrink-0 bg-blue-600 rounded-xl flex items-center justify-center shadow-md shadow-blue-600/25 text-white">
               <Beaker size={22} />
             </div>
             <div>
-              <span className={`font-extrabold text-xl tracking-tight block ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                QA Nexus
+              <span className={`font-extrabold text-xl tracking-tight block whitespace-nowrap ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                QA Buddy
               </span>
-              <span className={`text-[11px] font-medium block -mt-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Quality Management System
+              <span className={`hidden sm:block text-[11px] font-medium -mt-1 whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                Your Test Maintenance Application
               </span>
             </div>
           </div>
 
           {/* Center Navigation Links */}
-          <nav className={`hidden md:flex items-center gap-8 text-sm font-medium ${
+          <nav className={`hidden ${user ? 'xl:flex' : 'lg:flex'} items-center gap-5 xl:gap-8 whitespace-nowrap text-sm font-medium ${
             isLight ? 'text-slate-600' : 'text-slate-300'
           }`}>
             <a href="#overview" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Overview</a>
@@ -170,7 +170,7 @@ export default function Landing() {
           </nav>
 
           {/* Action CTAs & Theme Switcher */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
@@ -189,11 +189,11 @@ export default function Landing() {
               <div className={`w-28 h-9 rounded-xl animate-pulse ${isLight ? 'bg-slate-200' : 'bg-slate-800'}`} />
             ) : user ? (
               /* Strictly authenticated user view: NO Sign In or Sign Up buttons */
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-1.5 sm:gap-2.5">
                 {/* User's name as in the system (positioned right next to background color changer) */}
                 <button
                   onClick={() => navigate('/profile')}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer select-none ${
+                  className={`flex items-center gap-2 px-1.5 lg:px-3 py-1.5 rounded-xl border text-sm font-medium transition-colors cursor-pointer select-none ${
                     isLight 
                       ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-800' 
                       : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
@@ -203,26 +203,26 @@ export default function Landing() {
                   <div className="w-6 h-6 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0 shadow-xs">
                     {userInitials}
                   </div>
-                  <span className="font-medium max-w-[130px] md:max-w-[180px] truncate">
+                  <span className="hidden lg:inline font-medium max-w-[120px] truncate">
                     {userDisplayName}
                   </span>
                 </button>
 
                 <button
                   onClick={() => navigate('/dashboard')}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-blue-600/20 flex items-center gap-2 cursor-pointer"
+                  className="px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-blue-600/20 flex items-center gap-2 cursor-pointer"
                 >
-                  Dashboard <ArrowRight size={16} />
+                  Dashboard <ArrowRight size={16} className="hidden sm:block" />
                 </button>
                 <button
                   onClick={() => signOut()}
-                  className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  className={`hidden sm:flex px-3 py-2 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors cursor-pointer items-center gap-1.5 ${
                     isLight ? 'text-slate-500 hover:text-red-600 hover:bg-red-50' : 'text-slate-400 hover:text-red-400'
                   }`}
                   title="Sign Out"
                 >
                   <LogOut size={14} />
-                  <span className="hidden sm:inline">Sign Out</span>
+                  <span>Sign Out</span>
                 </button>
               </div>
             ) : (
@@ -230,7 +230,7 @@ export default function Landing() {
               <>
                 <button
                   onClick={() => openAuth('login')}
-                  className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+                  className={`px-2 sm:px-3.5 py-2 text-sm font-semibold rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
                     isLight 
                       ? 'text-slate-700 hover:text-blue-600 hover:bg-slate-100' 
                       : 'text-slate-300 hover:text-white'
@@ -240,9 +240,11 @@ export default function Landing() {
                 </button>
                 <button
                   onClick={() => openAuth('signup')}
-                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-blue-600/25 flex items-center gap-2 cursor-pointer"
+                  className="px-3 sm:px-4 py-2.5 whitespace-nowrap bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-all shadow-md shadow-blue-600/25 flex items-center gap-2 cursor-pointer"
                 >
-                  Create Account <ArrowRight size={16} />
+                  <span className="sm:hidden">Sign Up</span>
+                  <span className="hidden sm:inline">Create Account</span>
+                  <ArrowRight size={16} className="hidden sm:block" />
                 </button>
               </>
             )}
@@ -363,7 +365,7 @@ export default function Landing() {
                   <div className="w-3 h-3 rounded-full bg-emerald-400" />
                 </div>
                 <span className={`text-xs font-mono font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  QA Nexus / Workspace: Acme Corp / Release v2.4.0
+                  QA Buddy / Workspace: Acme Corp / Release v2.4.0
                 </span>
               </div>
 
@@ -691,10 +693,10 @@ export default function Landing() {
             <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${
               isLight ? 'text-slate-900' : 'text-white'
             }`}>
-              How QA Nexus Works in 5 Clear Steps
+              How QA Buddy Works in 5 Clear Steps
             </h2>
             <p className={`mt-4 text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              From workspace initialization to release sign-off, here is how modern engineering teams use QA Nexus.
+              From workspace initialization to release sign-off, here is how modern engineering teams use QA Buddy.
             </p>
           </div>
 
@@ -839,7 +841,7 @@ export default function Landing() {
             </h2>
 
             <p className="mt-4 text-base text-slate-300 leading-relaxed">
-              These controls help protect your data and support your own compliance work. QA Nexus itself is not certified.
+              These controls help protect your data and support your own compliance work. QA Buddy itself is not certified.
             </p>
 
             <div className="flex flex-wrap justify-center md:justify-start gap-4 mt-8">
@@ -953,7 +955,7 @@ export default function Landing() {
               <p className={`text-sm mt-2 leading-relaxed ${
                 isLight ? 'text-slate-600' : 'text-slate-300'
               }`}>
-                Designer and developer of QA Nexus — a unified quality management platform for test planning, execution tracking, defect traceability, and compliance auditing.
+                Designer and developer of QA Buddy — a unified quality management platform for test planning, execution tracking, defect traceability, and compliance auditing.
               </p>
             </div>
           </div>
@@ -970,7 +972,7 @@ export default function Landing() {
               <Beaker size={14} />
             </div>
             <span className={`font-bold text-sm ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-              QA Nexus
+              QA Buddy
             </span>
             <span>· Enterprise Quality Management Platform</span>
           </div>
@@ -1032,7 +1034,7 @@ export default function Landing() {
                 <Beaker size={18} />
               </div>
               <span className={`font-bold text-lg ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                QA Nexus
+                QA Buddy
               </span>
             </div>
 
@@ -1201,7 +1203,7 @@ export default function Landing() {
             <div className={`mt-6 pt-5 border-t text-center text-xs ${
               isLight ? 'border-slate-200 text-slate-500' : 'border-slate-800 text-slate-500'
             }`}>
-              By continuing, you agree to QA Nexus security policies and privacy terms.
+              By continuing, you agree to QA Buddy security policies and privacy terms.
             </div>
           </div>
         </div>

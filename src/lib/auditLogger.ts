@@ -113,7 +113,7 @@ export function exportAuditLogsToCSV(logs: AuditLogEntry[]): void {
     return `"${text.replace(/"/g, '""')}"`;
   };
   const rows = logs.map(log => columns.map(c => cell(log[c])).join(','));
-  download([columns.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;', `QA_Nexus_Audit_Log_${today()}.csv`);
+  download([columns.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;', `QA_Buddy_Audit_Log_${today()}.csv`);
 }
 
 export function exportAuditEvidence(logs: AuditLogEntry[], status: SecurityStatus): void {
@@ -127,5 +127,5 @@ export function exportAuditEvidence(logs: AuditLogEntry[], status: SecurityStatu
       tablesWithoutRules: status.tablesWithoutRules,
     },
     auditEvents: logs,
-  }, null, 2), 'application/json', `QA_Nexus_Audit_Evidence_${today()}.json`);
+  }, null, 2), 'application/json', `QA_Buddy_Audit_Evidence_${today()}.json`);
 }

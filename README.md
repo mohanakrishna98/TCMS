@@ -1,6 +1,6 @@
-# QA Nexus
+# QA Buddy - Your Test Maintenance Application
 
-QA Nexus is a test case management system (TCMS). Teams use it to plan releases, write and run test cases, track defects, and see how ready a release is.
+QA Buddy is a test case management system (TCMS). Teams use it to plan releases, write and run test cases, track defects, and see how ready a release is.
 
 ## How it is organized
 

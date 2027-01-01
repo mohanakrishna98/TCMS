@@ -1,6 +1,6 @@
 /**
  * Security Sanitization Utility (OWASP Top 10 A03:2021 Injection Prevention)
- * Protects against XSS, HTML injection, and malicious script payloads in QA Nexus
+ * Protects against XSS, HTML injection, and malicious script payloads in QA Buddy
  */
 
 export function sanitizeText(input: string | null | undefined): string {

@@ -150,7 +150,7 @@ export default function Layout() {
             <div className="w-6 h-6 bg-blue-500 rounded mr-3 flex items-center justify-center flex-shrink-0">
               <Beaker className="text-white" size={18} />
             </div>
-            <span className="truncate">QA Nexus</span>
+            <span className="truncate">QA Buddy</span>
           </Link>
           <button
             type="button"
