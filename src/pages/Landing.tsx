@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { useAuth } from '../context/AuthContext';
 import { 
   Beaker, 
@@ -1138,7 +1139,8 @@ export default function Landing() {
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
-                      placeholder="••••••••"
+                      minLength={authMode === 'signup' ? MIN_PASSWORD_LENGTH : undefined}
+                      placeholder={authMode === 'signup' ? `At least ${MIN_PASSWORD_LENGTH} characters` : '••••••••'}
                       value={password}
                       onChange={e => setPassword(e.target.value)}
                       className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 pr-10 transition-all border ${

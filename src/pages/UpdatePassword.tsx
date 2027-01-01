@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { ShieldCheck, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Mail, RefreshCw } from 'lucide-react';
@@ -175,8 +176,8 @@ export default function UpdatePassword() {
     setError('');
     setSuccess('');
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
       return;
     }
 
@@ -340,9 +341,9 @@ export default function UpdatePassword() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 text-sm pr-10"
-                placeholder="At least 6 characters"
+                placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 disabled={submitting || !!success}
               />
               <button
@@ -365,7 +366,7 @@ export default function UpdatePassword() {
               className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 text-sm"
               placeholder="Re-type your new password"
               required
-              minLength={6}
+              minLength={MIN_PASSWORD_LENGTH}
               disabled={submitting || !!success}
             />
           </div>
