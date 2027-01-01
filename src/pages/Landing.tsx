@@ -838,7 +838,7 @@ export default function Landing() {
             </h2>
 
             <p className="mt-4 text-base text-slate-300 leading-relaxed">
-              These controls help with ISO 27001 and GDPR. QA Nexus itself is not certified.
+              These controls help protect your data and support your own compliance work. QA Nexus itself is not certified.
             </p>
 
             <div className="flex flex-wrap justify-center md:justify-start gap-4 mt-8">

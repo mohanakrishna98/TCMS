@@ -194,7 +194,7 @@ export default function ComplianceCenter() {
         </div>
 
         <p className="relative z-10 mt-6 pt-5 border-t border-slate-700/60 text-sm text-slate-300">
-          These controls support ISO 27001 and GDPR work. QA Nexus itself is not certified: an ISO 27001 certificate can only come from an independent auditor.
+          These controls support your own compliance work. QA Nexus itself is not certified under any security standard.
         </p>
       </div>
 
@@ -317,28 +317,28 @@ export default function ComplianceCenter() {
             <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-extrabold text-[11px] border border-purple-100">
-                  ISO
+                  <Lock size={22} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900">ISO/IEC 27001:2022</h3>
-                  <p className="text-xs text-slate-500">Controls that support Annex A</p>
+                  <h3 className="font-bold text-slate-900">Data Protection</h3>
+                  <p className="text-xs text-slate-500">How your data and the audit log are protected</p>
                 </div>
               </div>
               <div className="space-y-2.5 text-xs pt-2 border-t border-slate-100 flex-1">
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.5.15 Access control</span>
+                  <span className="font-medium text-slate-700">Workspace separation</span>
                   <span className="text-right text-slate-600">People only see the workspaces they belong to</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.8.5 Secure authentication</span>
+                  <span className="font-medium text-slate-700">Secure sign-in</span>
                   <span className="text-right text-slate-600">Password sign-in and inactivity lock</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.8.15 Logging</span>
+                  <span className="font-medium text-slate-700">Locked audit log</span>
                   <span className="text-right text-slate-600">Entries cannot be changed or deleted in the app</span>
                 </div>
                 <div className="flex items-start justify-between gap-4 py-1 border-b border-slate-50">
-                  <span className="font-medium text-slate-700">A.8.24 Cryptography</span>
+                  <span className="font-medium text-slate-700">Cryptography</span>
                   <span className="text-right text-slate-600">HTTPS, and SHA-256 on the audit log</span>
                 </div>
               </div>
