@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { useAuth } from '../context/AuthContext';
 import { LOGIN_NOTICE_STORAGE_KEY } from '../context/SessionSecurityContext';
 import { ShieldCheck, LogIn, UserPlus, Eye, EyeOff } from 'lucide-react';
@@ -137,6 +138,8 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500 pr-10"
                   required={!isForgotPassword} 
+                  minLength={isSignUp ? MIN_PASSWORD_LENGTH : undefined}
+                  placeholder={isSignUp ? `At least ${MIN_PASSWORD_LENGTH} characters` : undefined}
                 />
                 <button
                   type="button"
