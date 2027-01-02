@@ -557,7 +557,7 @@ export default function Landing() {
               <span>For Organizations</span>
             </div>
             <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Your Organization, Run by Your Own Admin
+              Your Organization is governed by your Admin
             </h2>
             <p className={`mt-4 text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
               Start with your organization's own account, then create its workspaces. Your admin controls the people and settings, with no need to wait for anyone outside your organization to approve changes.
@@ -566,7 +566,7 @@ export default function Landing() {
 
           <ol className="flex flex-col lg:flex-row items-stretch gap-3 mb-10">
             {[
-              { icon: Building2, name: 'Organization', text: 'Your own account, run by your admin' },
+              { icon: Building2, name: 'Organization', text: 'Your own account, governed by your admin' },
               { icon: Briefcase, name: 'Workspaces', text: 'One for each team, client or department' },
               { icon: Folder, name: 'Projects', text: 'The products you test' },
               { icon: Layers, name: 'Releases', text: 'Test cases and defects for each version' }
