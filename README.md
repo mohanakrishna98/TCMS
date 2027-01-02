@@ -131,6 +131,11 @@ The numbered `.sql` files are run in the Supabase SQL Editor, in order:
 7. `07_secure_delete_functions.sql`: only a workspace's owner or manager may delete its projects and releases
 8. `08_workspace_isolation.sql`: roles and settings for each workspace, account deletion, and private images
 9. `09_two_step_sign_in.sql`: no data until the code is entered, for everyone who uses two-step sign-in
+10. `10_organizations.sql`: organizations with their own admins, who own every workspace in them
+
+### Organizations and roles
+
+Every workspace belongs to an organization. Whoever signs up with an organization name becomes its admin. Admins are Owners of every workspace in the organization, including ones that other people create. On the **Organization** page they manage its name, people, workspaces and other admins. People who are invited to a workspace join its organization as a member.
 
 What someone can do depends on their role in each workspace:
 
@@ -147,7 +152,7 @@ The audit log is stored in Supabase. The database records every data change, and
 
 ### Two-step sign-in
 
-People scan a QR code once with an authenticator app, then enter a 6-digit code after their password. Workspace owners must set it up the next time they open the app. Everyone else can turn it on in **Profile**, where a second device can also be added as a backup. Supabase needs **Authentication > Multi-Factor > TOTP** switched on, which is the default.
+People scan a QR code once with an authenticator app, then enter a 6-digit code after their password. Organization admins and workspace owners must set it up the next time they open the app. Everyone else can turn it on in **Profile**, where a second device can also be added as a backup. Supabase needs **Authentication > Multi-Factor > TOTP** switched on, which is the default.
 
 If someone loses their phone and has no backup device, first make sure the request is really from them. Then run this in the Supabase SQL Editor with their email address. They can sign in with their password and set it up again.
 

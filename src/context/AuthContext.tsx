@@ -29,7 +29,7 @@ interface AuthContextType {
   twoStepCodeNeeded: boolean;
   twoStepEnabled: boolean;
   signIn: (email?: string, password?: string) => Promise<void>;
-  signUp: (email?: string, password?: string) => Promise<any>;
+  signUp: (email?: string, password?: string, organizationName?: string) => Promise<any>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -204,7 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email?: string, password?: string) => {
+  const signUp = async (email?: string, password?: string, organizationName?: string) => {
     try {
       setError(null);
       if (email && password) {
@@ -212,7 +212,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email, 
           password,
           options: {
-            data: { displayName: email.split('@')[0] }
+            data: { displayName: email.split('@')[0], ...(organizationName?.trim() && { organizationName: organizationName.trim() }) }
           }
         });
         if (error) throw error;

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Team, TeamMember, WorkspaceInvite } from '../types';
+import { Organization, Team, TeamMember, WorkspaceInvite } from '../types';
 import { useAuth } from './AuthContext';
 
 interface WorkspaceContextType {
@@ -10,7 +10,13 @@ interface WorkspaceContextType {
   myRoles: Record<string, string>;
   loading: boolean;
   rlsError: boolean;
-  createTeam: (name: string) => Promise<Team>;
+  /** Organizations this person is in. Empty until 10_organizations.sql has been run. */
+  organizations: Organization[];
+  organizationNeeded: boolean;
+  createOrganization: (name: string) => Promise<void>;
+  renameOrganization: (id: string, name: string) => Promise<void>;
+  refreshWorkspaces: () => Promise<void>;
+  createTeam: (name: string, organizationId?: string) => Promise<Team>;
   deleteTeam: (id: string) => Promise<void>;
   updateTeam: (id: string, updates: Partial<Team>) => Promise<void>;
   teamMembers: TeamMember[];
@@ -50,6 +56,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [myRoles, setMyRoles] = useState<Record<string, string>>({});
   const [pendingInvites, setPendingInvites] = useState<WorkspaceInvite[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationNeeded, setOrganizationNeeded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [rlsError, setRlsError] = useState(false);
 
@@ -68,6 +76,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } else {
       setTeams([]);
       setMyRoles({});
+      setOrganizations([]);
+      setOrganizationNeeded(false);
       setActiveTeam(null);
       setLoading(false);
       setRlsError(false);
@@ -95,6 +105,50 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setMyRoles(Object.fromEntries((data || []).map(m => [m.teamId, m.role])));
   };
 
+  const loadOrganizations = async (): Promise<Organization[] | null> => {
+    const { data, error } = await supabase
+      .from('organization_members')
+      .select('role, organizations:organizationId(id, name)')
+      .eq('userId', user!.id);
+    if (error) {
+      // Also when 10_organizations.sql has not been run: the app then works without organizations
+      console.warn('Could not load your organizations:', error.message);
+      return null;
+    }
+    return (data || [])
+      .filter((m: any) => m.organizations)
+      .map((m: any) => ({ id: m.organizations.id, name: m.organizations.name, myRole: m.role }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  const fetchOrganizations = async () => {
+    if (!user) return;
+    let list = await loadOrganizations();
+    // The name entered at sign-up. Invited people are in an organization already.
+    const signUpName = user.user_metadata?.organizationName;
+    if (list?.length === 0 && typeof signUpName === 'string' && signUpName.trim()) {
+      const { error } = await supabase.rpc('create_organization', { p_name: signUpName.trim().slice(0, 100) });
+      if (error) console.warn('Could not create your organization:', error.message);
+      else list = await loadOrganizations();
+    }
+    if (!list) return;
+    setOrganizations(list);
+    setOrganizationNeeded(list.length === 0);
+  };
+
+  const createOrganization = async (name: string) => {
+    const { error } = await supabase.rpc('create_organization', { p_name: name });
+    if (error) throw error;
+    await fetchOrganizations();
+  };
+
+  const renameOrganization = async (id: string, name: string) => {
+    const { data, error } = await supabase.from('organizations').update({ name }).eq('id', id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('Only an admin can change the name.');
+    setOrganizations(prev => prev.map(o => o.id === id ? { ...o, name } : o));
+  };
+
   const fetchTeams = async () => {
     setLoading(true);
     setRlsError(false);
@@ -105,7 +159,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       console.warn('Could not check for workspace invites:', claimError.message);
     }
 
-    await fetchMyRoles();
+    await Promise.all([fetchMyRoles(), fetchOrganizations()]);
 
     try {
       const { data, error } = await supabase.from('teams').select('*').order('name');
@@ -160,7 +214,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setLoading(false);
   };
 
-  const createTeam = async (name: string): Promise<Team> => {
+  const createTeam = async (name: string, organizationId?: string): Promise<Team> => {
     // Note: Due to RLS, inserting into teams is allowed. But the user isn't a member automatically via RLS.
     // Wait, in Supabase RLS, if a user creates a team, we need a trigger or an RPC to add them as an owner,
     // otherwise they might not be able to read it back!
@@ -182,7 +236,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     
     const { error: teamError } = await supabase
       .from('teams')
-      .insert({ id: newTeamId, name });
+      .insert({ id: newTeamId, name, ...(organizationId && { organizationId }) });
       
     if (teamError) throw teamError;
 
@@ -419,6 +473,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     await updateTeamMemberRole(teamId, newOwnerUserId, 'owner');
 
     // 2. If the existing owner is transferring sole ownership, adjust their role to member
+    // Admins of the organization always stay Owners
+    const organizationId = teams.find(t => t.id === teamId)?.organizationId;
+    if (organizations.some(o => o.id === organizationId && o.myRole === 'admin')) return;
     if (currentUserId && currentUserId !== newOwnerUserId) {
       await updateTeamMemberRole(teamId, currentUserId, 'member');
     }
@@ -439,6 +496,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   return (
     <WorkspaceContext.Provider value={{
       teams, activeTeam, setActiveTeam, myRoles, loading, rlsError,
+      organizations, organizationNeeded, createOrganization, renameOrganization, refreshWorkspaces: fetchTeams,
       createTeam, deleteTeam, updateTeam,
       teamMembers, fetchTeamMembers, pendingInvites, cancelInvite, addTeamMember, updateTeamMemberRole, transferWorkspaceOwnership, getMemberActivationLink, removeTeamMember
     }}>

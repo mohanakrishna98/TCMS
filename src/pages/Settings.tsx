@@ -10,8 +10,8 @@ import { supabase } from '../lib/supabase';
 
 export default function Settings() {
   const { profile, refreshProfile } = useAuth();
-  const { settingsFor, rolesFor, updateSettings, createRole, updateRole, deleteRole } = useSettings();
-  const { activeTeam, addTeamMember, updateTeamMemberRole, loading: workspaceLoading, teams: allTeams } = useWorkspace();
+  const { settingsFor, rolesFor, updateSettings, applyToOrganization, createRole, updateRole, deleteRole } = useSettings();
+  const { activeTeam, addTeamMember, updateTeamMemberRole, loading: workspaceLoading, teams: allTeams, organizations } = useWorkspace();
   // Members can only be managed in workspaces this person owns.
   const { canManageAnySettings, ownedTeams: teams, settingsTeams } = useWorkspaceRole();
 
@@ -189,7 +189,7 @@ export default function Settings() {
       }
 
       setOrganizationUsers(prev => prev.filter(u => u.id !== userToDelete.id));
-      setActionSuccessMsg(`Successfully removed ${userToDelete.name} from your organization.`);
+      setActionSuccessMsg(`Successfully removed ${userToDelete.name} from your workspaces.`);
       setUserToDelete(null);
       setTimeout(() => setActionSuccessMsg(null), 5000);
     } catch (err: any) {
@@ -238,9 +238,24 @@ export default function Settings() {
         setInviteSuccess('');
       }, 6000);
     } catch (err: any) {
-      setInviteError(err.message || 'Failed to invite colleague to organization.');
+      setInviteError(err.message || 'Failed to invite this person.');
     } finally {
       setIsInviting(false);
+    }
+  };
+
+  const settingsTeam = allTeams.find(t => t.id === settingsTeamId);
+  const settingsOrganization = organizations.find(o => o.id === settingsTeam?.organizationId && o.myRole === 'admin');
+  const [confirmApply, setConfirmApply] = useState(false);
+
+  const handleApplyToOrganization = async () => {
+    setConfirmApply(false);
+    try {
+      const count = await applyToOrganization(settingsTeamId);
+      setActionSuccessMsg(`Copied to ${count} other ${count === 1 ? 'workspace' : 'workspaces'}. New workspaces will start with these settings too.`);
+      setTimeout(() => setActionSuccessMsg(null), 8000);
+    } catch (err: any) {
+      alert('Could not copy the settings: ' + err.message);
     }
   };
 
@@ -330,6 +345,27 @@ export default function Settings() {
         </label>
       </div>
 
+      {settingsOrganization && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-blue-900 flex-1 min-w-[240px]">
+            Want the same everywhere? Copy the saved settings and custom roles of <strong>{settingsTeam?.name}</strong> to all workspaces in {settingsOrganization.name}.
+          </p>
+          <button type="button" onClick={() => setConfirmApply(true)} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium cursor-pointer">
+            Apply to all workspaces
+          </button>
+        </div>
+      )}
+      <ConfirmModal
+        isOpen={confirmApply}
+        title="Apply to all workspaces?"
+        message={`The settings of every other workspace in ${settingsOrganization?.name} will be replaced, and custom roles with the same name will be updated. Their other roles stay. New workspaces will start with these settings too.`}
+        confirmText="Apply to all"
+        cancelText="Cancel"
+        onConfirm={handleApplyToOrganization}
+        onCancel={() => setConfirmApply(false)}
+        variant="primary"
+      />
+
       <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
         <div className="p-6 border-b border-slate-200">
           <h2 className="text-lg font-medium text-slate-800 mb-4">View Customization</h2>
@@ -407,10 +443,10 @@ export default function Settings() {
           <div>
             <div className="flex items-center gap-2">
               <Building2 className="text-blue-600" size={20} />
-              <h2 className="text-lg font-semibold text-slate-800">Organization Members</h2>
+              <h2 className="text-lg font-semibold text-slate-800">Workspace Members</h2>
             </div>
             <p className="text-sm text-slate-500 mt-1">
-              View and manage team members, roles, and workspace access within your organization.
+              View and manage team members, roles, and workspace access in the workspaces you own.
             </p>
           </div>
           
@@ -443,7 +479,7 @@ export default function Settings() {
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Filter organization members by name, email, or role..."
+              placeholder="Filter members by name, email, or role..."
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
@@ -470,14 +506,14 @@ export default function Settings() {
           {loadingUsers ? (
             <div className="p-8 text-center text-slate-500 text-sm flex items-center justify-center gap-2">
               <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
-              <span>Loading organization members...</span>
+              <span>Loading members...</span>
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-sm">
               {userSearch ? (
-                <>No members match &quot;{userSearch}&quot; in your organization.</>
+                <>No members match &quot;{userSearch}&quot;.</>
               ) : (
-                <>No other members found in your organization. Click <strong>Invite Member</strong> to add colleagues.</>
+                <>No other members found. Click <strong>Invite Member</strong> to add colleagues.</>
               )}
             </div>
           ) : (
@@ -560,7 +596,7 @@ export default function Settings() {
                         <button
                           onClick={() => handleDeleteUser(u)}
                           className="text-slate-400 hover:text-red-600 p-1.5 rounded-md hover:bg-red-50 transition-colors"
-                          title="Remove user from your organization"
+                          title="Remove from all workspaces you own"
                         >
                           <Trash2 size={16} />
                         </button>
@@ -583,7 +619,7 @@ export default function Settings() {
             <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
               <div className="flex items-center gap-2">
                 <UserPlus size={18} className="text-blue-600" />
-                <h3 className="text-base font-semibold text-slate-800">Invite Member to Organization</h3>
+                <h3 className="text-base font-semibold text-slate-800">Invite Member</h3>
               </div>
               <button onClick={() => setIsInviteModalOpen(false)} className="text-slate-400 hover:text-slate-600">
                 <X size={18} />
@@ -617,7 +653,7 @@ export default function Settings() {
                     <option key={t.id} value={t.id}>{t.name}</option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-400 mt-1">Colleague will be enrolled into this workspace in your organization.</p>
+                <p className="text-[11px] text-slate-400 mt-1">Colleague will be added to this workspace.</p>
               </div>
 
               <div>
@@ -686,17 +722,17 @@ export default function Settings() {
               <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
                 <Trash2 size={24} />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 text-center mb-1">Remove Member from Organization</h3>
+              <h3 className="text-lg font-bold text-slate-900 text-center mb-1">Remove Member from Your Workspaces</h3>
               <p className="text-sm text-slate-500 text-center mb-4">
-                Are you sure you want to remove <strong className="text-slate-800">{userToDelete.name}</strong> ({userToDelete.email}) from your organization?
+                Are you sure you want to remove <strong className="text-slate-800">{userToDelete.name}</strong> ({userToDelete.email}) from the workspaces you own?
               </p>
               <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700 space-y-1">
                 <div className="font-semibold flex items-center gap-1">
                   <AlertCircle size={14} />
                   <span>Access Revocation</span>
                 </div>
-                <div>• User will be removed from all workspaces in your organization</div>
-                <div>• User will no longer have access to test cases, defects, or projects in this organization</div>
+                <div>• User will be removed from all workspaces you own</div>
+                <div>• User will no longer have access to test cases, defects, or projects in them</div>
               </div>
             </div>
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end space-x-3">
@@ -720,7 +756,7 @@ export default function Settings() {
                     <span>Removing...</span>
                   </>
                 ) : (
-                  <span>Remove from Organization</span>
+                  <span>Remove from Workspaces</span>
                 )}
               </button>
             </div>

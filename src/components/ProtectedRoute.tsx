@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import RequireOrganization from './RequireOrganization';
 import { RequireTwoStepForOwners, TwoStepCode } from './TwoStep';
 
 export default function ProtectedRoute() {
@@ -23,8 +24,10 @@ export default function ProtectedRoute() {
   }
 
   return (
-    <RequireTwoStepForOwners>
-      <Outlet />
-    </RequireTwoStepForOwners>
+    <RequireOrganization>
+      <RequireTwoStepForOwners>
+        <Outlet />
+      </RequireTwoStepForOwners>
+    </RequireOrganization>
   );
 }

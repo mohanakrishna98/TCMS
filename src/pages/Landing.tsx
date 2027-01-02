@@ -24,7 +24,9 @@ import {
   LogOut,
   Sun,
   Moon,
-  Briefcase
+  Briefcase,
+  Building2,
+  Settings
 } from 'lucide-react';
 
 export default function Landing() {
@@ -80,6 +82,7 @@ export default function Landing() {
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [organizationName, setOrganizationName] = useState('');
   const [signUpSuccess, setSignUpSuccess] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
@@ -109,7 +112,7 @@ export default function Landing() {
         await resetPassword(email);
         setResetSent(true);
       } else if (authMode === 'signup') {
-        const data = await signUp(email, password);
+        const data = await signUp(email, password, organizationName);
         if (data?.user && !data.session) {
           setSignUpSuccess(true);
         } else {
@@ -160,10 +163,11 @@ export default function Landing() {
           </div>
 
           {/* Center Navigation Links */}
-          <nav className={`hidden ${user ? 'xl:flex' : 'lg:flex'} items-center gap-5 xl:gap-8 whitespace-nowrap text-sm font-medium ${
+          <nav className={`hidden ${user ? 'min-[1400px]:flex' : 'xl:flex'} items-center gap-6 2xl:gap-8 whitespace-nowrap text-sm font-medium ${
             isLight ? 'text-slate-600' : 'text-slate-300'
           }`}>
             <a href="#overview" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Overview</a>
+            <a href="#organization" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Organizations</a>
             <a href="#capabilities" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Capabilities</a>
             <a href="#workflow-steps" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>How It Works</a>
             <a href="#security" className={`transition-colors ${isLight ? 'hover:text-blue-600' : 'hover:text-white'}`}>Security</a>
@@ -542,6 +546,71 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Organization Section */}
+      <section id="organization" className={`py-14 md:py-20 border-t ${isLight ? 'bg-white border-slate-200' : 'bg-slate-800/40 border-slate-800'}`}>
+        <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14">
+          <div className="text-center max-w-5xl mx-auto mb-10">
+            <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4 border ${
+              isLight ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-800 border-slate-700 text-blue-400'
+            }`}>
+              <Building2 size={14} />
+              <span>For Organizations</span>
+            </div>
+            <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              Your Organization, Run by Your Own Admin
+            </h2>
+            <p className={`mt-4 text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              Start with your organization's own account, then create its workspaces. Your admin controls the people and settings, with no need to wait for anyone outside your organization to approve changes.
+            </p>
+          </div>
+
+          <ol className="flex flex-col lg:flex-row items-stretch gap-3 mb-10">
+            {[
+              { icon: Building2, name: 'Organization', text: 'Your own account, run by your admin' },
+              { icon: Briefcase, name: 'Workspaces', text: 'One for each team, client or department' },
+              { icon: Folder, name: 'Projects', text: 'The products you test' },
+              { icon: Layers, name: 'Releases', text: 'Test cases and defects for each version' }
+            ].map((level, i) => (
+              <li key={level.name} className="flex flex-col lg:flex-row items-center gap-3 flex-1">
+                {i > 0 && <ArrowRight size={18} aria-hidden="true" className={`flex-shrink-0 rotate-90 lg:rotate-0 ${isLight ? 'text-slate-400' : 'text-slate-500'}`} />}
+                <div className={`w-full h-full flex items-center gap-3 border rounded-xl p-4 ${
+                  i === 0
+                    ? 'bg-blue-600 border-blue-600 text-white'
+                    : isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-slate-800 border-slate-700 text-white'
+                }`}>
+                  <level.icon size={22} className="flex-shrink-0" />
+                  <div>
+                    <div className="font-bold text-sm">{level.name}</div>
+                    <div className={`text-xs mt-0.5 ${i === 0 ? 'text-blue-50' : isLight ? 'text-slate-600' : 'text-slate-400'}`}>{level.text}</div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              { icon: Users, title: 'Control your users', text: 'Invite people by email, choose their role, and remove them from every workspace at once when they leave.' },
+              { icon: Settings, title: 'Control your settings', text: 'Create your own roles, choose what each one can see, and apply the same settings to every workspace.' },
+              { icon: Activity, title: 'Monitor activity', text: 'See who changed what and when in the audit log, across all workspaces of your organization.' }
+            ].map(card => (
+              <div key={card.title} className={`border rounded-2xl p-7 ${isLight ? 'bg-white border-slate-200/90 shadow-xs' : 'bg-slate-800/70 border-slate-700'}`}>
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 border ${
+                  isLight ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-blue-900/30 border-blue-700/50 text-blue-400'
+                }`}>
+                  <card.icon size={22} />
+                </div>
+                <h3 className={`text-lg font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>{card.title}</h3>
+                <p className={`text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{card.text}</p>
+              </div>
+            ))}
+          </div>
+          <p className={`mt-6 text-center text-sm ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            Admins own every workspace in the organization, including ones that colleagues create. You can have several admins.
+          </p>
+        </div>
+      </section>
+
       {/* Core Capabilities Section */}
       <section id="capabilities" className="py-14 md:py-20 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-14">
         <div className="text-center max-w-5xl mx-auto mb-12">
@@ -678,7 +747,7 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* 5-Step Workflow Guide with Lighter, Crisp Styling */}
+      {/* 6-Step Workflow Guide with Lighter, Crisp Styling */}
       <section id="workflow-steps" className={`py-14 md:py-20 border-y transition-colors ${
         isLight ? 'bg-slate-100/60 border-slate-200' : 'bg-slate-800/40 border-slate-800'
       }`}>
@@ -693,14 +762,14 @@ export default function Landing() {
             <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${
               isLight ? 'text-slate-900' : 'text-white'
             }`}>
-              How QA Buddy Works in 5 Clear Steps
+              How QA Buddy Works in 6 Clear Steps
             </h2>
             <p className={`mt-4 text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              From workspace initialization to release sign-off, here is how modern engineering teams use QA Buddy.
+              From creating your organization to release sign-off, here is how modern engineering teams use QA Buddy.
             </p>
           </div>
 
-          <div className="grid gap-5 xl:grid-cols-5">
+          <div className="grid gap-5 xl:grid-cols-3">
             {/* Step 1 */}
             <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
@@ -709,6 +778,30 @@ export default function Landing() {
             }`}>
               <div className="w-12 h-12 rounded-xl bg-blue-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-600/25">
                 01
+              </div>
+              <div className="flex-1 xl:flex xl:flex-col">
+                <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                  Create Your Organization
+                </h3>
+                <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  Sign up with your organization's name. You become its admin, and manage its people, workspaces and settings yourself.
+                </p>
+                <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
+                  isLight ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-blue-950/60 text-blue-400 border-blue-900/60'
+                }`}>
+                  <UserPlus size={12} className="flex-shrink-0" /> Home &gt; Start Free Workspace
+                </div>
+              </div>
+            </div>
+
+            {/* Step 2 */}
+            <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
+              isLight 
+                ? 'bg-white border-slate-200/90 shadow-xs hover:border-blue-400' 
+                : 'bg-slate-800/80 border-slate-700 hover:border-blue-500/40'
+            }`}>
+              <div className="w-12 h-12 rounded-xl bg-blue-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-600/25">
+                02
               </div>
               <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
@@ -725,14 +818,14 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Step 2 */}
+            {/* Step 3 */}
             <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-indigo-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-indigo-500/40'
             }`}>
               <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-indigo-600/25">
-                02
+                03
               </div>
               <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
@@ -749,14 +842,14 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Step 3 */}
+            {/* Step 4 */}
             <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-emerald-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-emerald-500/40'
             }`}>
               <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-emerald-600/25">
-                03
+                04
               </div>
               <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
@@ -773,14 +866,14 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Step 4 */}
+            {/* Step 5 */}
             <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-amber-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-amber-500/40'
             }`}>
               <div className="w-12 h-12 rounded-xl bg-amber-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-amber-600/25">
-                04
+                05
               </div>
               <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
@@ -797,14 +890,14 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Step 5 */}
+            {/* Step 6 */}
             <div className={`border rounded-2xl p-6 flex flex-col md:flex-row xl:flex-col items-start gap-5 transition-all ${
               isLight 
                 ? 'bg-white border-slate-200/90 shadow-xs hover:border-purple-400' 
                 : 'bg-slate-800/80 border-slate-700 hover:border-purple-500/40'
             }`}>
               <div className="w-12 h-12 rounded-xl bg-purple-600 text-white font-extrabold text-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-purple-600/25">
-                05
+                06
               </div>
               <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
@@ -892,7 +985,7 @@ export default function Landing() {
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
-                <span>Two-step sign-in, required for owners</span>
+                <span>Two-step sign-in, required for admins and owners</span>
               </div>
             </div>
           </div>
@@ -1107,6 +1200,26 @@ export default function Landing() {
             )}
 
             <form onSubmit={handleAuthSubmit} className="space-y-4">
+              {authMode === 'signup' && (
+                <div>
+                  <label htmlFor="organization-name" className={`block text-xs font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                    Organization Name
+                  </label>
+                  <input
+                    id="organization-name"
+                    maxLength={100}
+                    placeholder="Acme Corp"
+                    value={organizationName}
+                    onChange={e => setOrganizationName(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all border ${
+                      isLight 
+                        ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white' 
+                        : 'bg-slate-950 border-slate-700 text-white placeholder-slate-500'
+                    }`}
+                  />
+                  <p className={`mt-1 text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>You'll be its admin. Leave this empty if you were invited.</p>
+                </div>
+              )}
               <div>
                 <label className={`block text-xs font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                   Work Email Address

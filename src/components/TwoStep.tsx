@@ -144,14 +144,14 @@ function AddDevice({ name, onDone, onFailed }: { name: string; onDone: () => voi
 /** Workspace owners must set up two-step sign-in before they can use the app. */
 export function RequireTwoStepForOwners({ children }: { children: React.ReactNode }) {
   const { twoStepEnabled } = useAuth();
-  const { ownedTeams } = useWorkspaceRole();
+  const { ownedTeams, isOrganizationAdmin } = useWorkspaceRole();
   const [failed, setFailed] = useState(false);
   const [skipped, setSkipped] = useState(false);
 
-  if (twoStepEnabled || skipped || ownedTeams.length === 0) return <>{children}</>;
+  if (twoStepEnabled || skipped || (ownedTeams.length === 0 && !isOrganizationAdmin)) return <>{children}</>;
 
   return (
-    <FullPage title="Set up two-step sign-in" text="You own a workspace, so your account needs a code from your phone as well as your password.">
+    <FullPage title="Set up two-step sign-in" text="You manage a workspace or organization, so your account needs a code from your phone as well as your password.">
       <AddDevice name="Main device" onDone={() => {}} onFailed={setFailed} />
       {/* If Supabase can't add a device, the owner must not be locked out */}
       {failed && (
@@ -165,8 +165,8 @@ export function RequireTwoStepForOwners({ children }: { children: React.ReactNod
 
 /** The two-step sign-in section on the Profile page. */
 export function TwoStepSettings() {
-  const { ownedTeams } = useWorkspaceRole();
-  const isOwner = ownedTeams.length > 0;
+  const { ownedTeams, isOrganizationAdmin } = useWorkspaceRole();
+  const isOwner = ownedTeams.length > 0 || isOrganizationAdmin;
   const [devices, setDevices] = useState<AuthenticatorDevice[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<AuthenticatorDevice | null>(null);
@@ -200,7 +200,7 @@ export function TwoStepSettings() {
         </div>
         <div>
           <h2 className="text-base font-bold text-slate-900">Two-step sign-in</h2>
-          <p className="text-xs text-slate-500">Sign in with your password and a code from your phone. Required for workspace owners.</p>
+          <p className="text-xs text-slate-500">Sign in with your password and a code from your phone. Required for organization admins and workspace owners.</p>
         </div>
       </div>
 

@@ -31,7 +31,7 @@ export function accessFor(role: string | undefined, roles: AppRole[]): Workspace
 
 /** What the signed-in person can do, based on their role in each workspace. */
 export function useWorkspaceRole(releaseId?: string) {
-  const { myRoles, activeTeam, teams, loading } = useWorkspace();
+  const { myRoles, activeTeam, teams, organizations, loading } = useWorkspace();
   const { rolesFor, sharedRoles } = useSettings();
   const { projects, releases } = useQA();
 
@@ -46,6 +46,7 @@ export function useWorkspaceRole(releaseId?: string) {
     ...forTeam(teamId),
     teamId,
     loading,
+    isOrganizationAdmin: organizations.some(o => o.myRole === 'admin'),
     forTeam,
     ownedTeams: teams.filter(t => myRoles[t.id] === 'owner'),
     editableTeams: teams.filter(t => forTeam(t.id).canEdit),
