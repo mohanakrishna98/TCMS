@@ -82,6 +82,7 @@ export default function Landing() {
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [organizationName, setOrganizationName] = useState('');
   const [signUpSuccess, setSignUpSuccess] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
@@ -111,7 +112,7 @@ export default function Landing() {
         await resetPassword(email);
         setResetSent(true);
       } else if (authMode === 'signup') {
-        const data = await signUp(email, password);
+        const data = await signUp(email, password, organizationName);
         if (data?.user && !data.session) {
           setSignUpSuccess(true);
         } else {
@@ -559,13 +560,13 @@ export default function Landing() {
               Your Organization, Run by Your Own Admin
             </h2>
             <p className={`mt-4 text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              Start with an admin account for your organization, then create its workspaces. Your admin controls the people and settings, with no need to wait for anyone outside your organization to approve changes.
+              Start with your organization's own account, then create its workspaces. Your admin controls the people and settings, with no need to wait for anyone outside your organization to approve changes.
             </p>
           </div>
 
           <ol className="flex flex-col lg:flex-row items-stretch gap-3 mb-10">
             {[
-              { icon: Building2, name: 'Admin account', text: 'Your organization\'s admin signs up' },
+              { icon: Building2, name: 'Organization', text: 'Your own account, run by your admin' },
               { icon: Briefcase, name: 'Workspaces', text: 'One for each team, client or department' },
               { icon: Folder, name: 'Projects', text: 'The products you test' },
               { icon: Layers, name: 'Releases', text: 'Test cases and defects for each version' }
@@ -589,9 +590,9 @@ export default function Landing() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
-              { icon: Users, title: 'Control your users', text: 'Invite people by email, choose or change their role, and remove them when they leave. Changes apply right away.' },
-              { icon: Settings, title: 'Control your settings', text: 'Create your own roles, choose what each one can see, and set the options for each workspace.' },
-              { icon: Activity, title: 'Monitor activity', text: 'See who changed what and when in the audit log of every workspace you own.' }
+              { icon: Users, title: 'Control your users', text: 'Invite people by email, choose their role, and remove them from every workspace at once when they leave.' },
+              { icon: Settings, title: 'Control your settings', text: 'Create your own roles, choose what each one can see, and apply the same settings to every workspace.' },
+              { icon: Activity, title: 'Monitor activity', text: 'See who changed what and when in the audit log, across all workspaces of your organization.' }
             ].map(card => (
               <div key={card.title} className={`border rounded-2xl p-7 ${isLight ? 'bg-white border-slate-200/90 shadow-xs' : 'bg-slate-800/70 border-slate-700'}`}>
                 <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 border ${
@@ -605,7 +606,7 @@ export default function Landing() {
             ))}
           </div>
           <p className={`mt-6 text-center text-sm ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-            Your admin is the Owner of each workspace they create, and can make other people Owners too.
+            Admins own every workspace in the organization, including ones that colleagues create. You can have several admins.
           </p>
         </div>
       </section>
@@ -764,7 +765,7 @@ export default function Landing() {
               How QA Buddy Works in 6 Clear Steps
             </h2>
             <p className={`mt-4 text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              From your organization's admin account to release sign-off, here is how modern engineering teams use QA Buddy.
+              From creating your organization to release sign-off, here is how modern engineering teams use QA Buddy.
             </p>
           </div>
 
@@ -780,10 +781,10 @@ export default function Landing() {
               </div>
               <div className="flex-1 xl:flex xl:flex-col">
                 <h3 className={`text-xl font-bold mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                  Create Your Organization's Admin Account
+                  Create Your Organization
                 </h3>
                 <p className={`text-sm leading-relaxed mb-4 xl:flex-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                  One person signs up for your organization and becomes its admin. They own every workspace they create, so they manage its users and settings themselves.
+                  Sign up with your organization's name. You become its admin, and manage its people, workspaces and settings yourself.
                 </p>
                 <div className={`inline-flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border xl:self-start ${
                   isLight ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-blue-950/60 text-blue-400 border-blue-900/60'
@@ -984,7 +985,7 @@ export default function Landing() {
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 size={16} className="text-emerald-400 flex-shrink-0" />
-                <span>Two-step sign-in, required for owners</span>
+                <span>Two-step sign-in, required for admins and owners</span>
               </div>
             </div>
           </div>
@@ -1199,6 +1200,26 @@ export default function Landing() {
             )}
 
             <form onSubmit={handleAuthSubmit} className="space-y-4">
+              {authMode === 'signup' && (
+                <div>
+                  <label htmlFor="organization-name" className={`block text-xs font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                    Organization Name
+                  </label>
+                  <input
+                    id="organization-name"
+                    maxLength={100}
+                    placeholder="Acme Corp"
+                    value={organizationName}
+                    onChange={e => setOrganizationName(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all border ${
+                      isLight 
+                        ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white' 
+                        : 'bg-slate-950 border-slate-700 text-white placeholder-slate-500'
+                    }`}
+                  />
+                  <p className={`mt-1 text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>You'll be its admin. Leave this empty if you were invited.</p>
+                </div>
+              )}
               <div>
                 <label className={`block text-xs font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                   Work Email Address

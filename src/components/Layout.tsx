@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
-import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, BookOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LayoutDashboard, FileSpreadsheet, Bug, Settings, Beaker, Folder, ChevronDown, ChevronRight, Rocket, LogOut, Users, ShieldCheck, Briefcase, Building2, BookOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useQA } from '../context/QAContext';
 import { useWorkspaceRole } from '../hooks/useWorkspaceRole';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 
 const PAGE_TITLES: Record<string, string> = {
+  '/organization': 'Organization',
   '/workspace': 'Workspace',
   '/team': 'Workspace',
   '/projects': 'Projects',
@@ -23,7 +24,7 @@ export default function Layout() {
   const { pathname } = useLocation();
   const { user, profile, signOut } = useAuth();
   const displayName = profile?.displayName || user?.email || 'User';
-  const { role, teamId, viewTestCases, viewDefects, canManageAnySettings } = useWorkspaceRole(releaseId);
+  const { role, teamId, viewTestCases, viewDefects, canManageAnySettings, isOrganizationAdmin } = useWorkspaceRole(releaseId);
   const { settingsFor } = useSettings();
   const { teams, rlsError } = useWorkspace();
 
@@ -178,6 +179,21 @@ export default function Layout() {
               <LayoutDashboard size={20} className="mr-2" />
               Dashboard
             </NavLink>
+            {isOrganizationAdmin && (
+              <NavLink
+                to="/organization"
+                className={({ isActive }) =>
+                  `flex items-center w-full px-2 py-2 rounded-md transition-colors font-semibold text-base ${
+                    isActive
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`
+                }
+              >
+                <Building2 size={20} className="mr-2" />
+                Organization
+              </NavLink>
+            )}
             <NavLink
               to="/workspace"
               className={({ isActive }) =>

@@ -9,6 +9,7 @@ export default function Login() {
   const { user, twoStepCodeNeeded, signIn, signUp, resetPassword, error, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -53,7 +54,7 @@ export default function Login() {
         await resetPassword(email);
         setResetSent(true);
       } else if (isSignUp) {
-        const data = await signUp(email, password);
+        const data = await signUp(email, password, organizationName);
         if (data?.user && !data.session) {
           setSignUpSuccess(true);
         }
@@ -112,6 +113,20 @@ export default function Login() {
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-4 text-left">
+          {isSignUp && !isForgotPassword && (
+            <div>
+              <label htmlFor="organization-name" className="block text-sm font-medium text-slate-700 mb-1">Organization name</label>
+              <input
+                id="organization-name"
+                value={organizationName}
+                onChange={(e) => setOrganizationName(e.target.value)}
+                maxLength={100}
+                placeholder="Acme Corp"
+                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+              />
+              <p className="mt-1 text-xs text-slate-500">You'll be its admin. Leave this empty if you were invited.</p>
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
             <input 

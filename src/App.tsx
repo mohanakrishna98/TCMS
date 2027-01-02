@@ -11,6 +11,7 @@ import Dashboard from './pages/Dashboard';
 import Projects from './pages/Projects';
 import TestCases from './pages/TestCases';
 import Defects from './pages/Defects';
+import Organization from './pages/Organization';
 import Team from './pages/Team';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
@@ -38,6 +39,7 @@ export default function App() {
                   <Route element={<ProtectedRoute />}>
                     <Route element={<Layout />}>
                       <Route path="/dashboard" element={<Dashboard key="main-dashboard" />} />
+                      <Route path="/organization" element={<Organization />} />
                       <Route path="/workspace" element={<Team />} />
                       <Route path="/projects" element={<Projects />} />
                       <Route path="/team" element={<Team />} />

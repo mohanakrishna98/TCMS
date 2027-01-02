@@ -13,6 +13,7 @@ export default function Team() {
   const { projects, releases, updateProject, updateRelease } = useQA();
   const { 
     teams, 
+    organizations,
     activeTeam, 
     setActiveTeam, 
     createTeam, 
@@ -33,6 +34,7 @@ export default function Team() {
   const customRoles = useSettings().rolesFor(activeTeam?.id);
   
   const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamOrganization, setNewTeamOrganization] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('member');
   const [copied, setCopied] = useState(false);
@@ -67,7 +69,7 @@ export default function Team() {
     e.preventDefault();
     if (!newTeamName.trim()) return;
     try {
-      await createTeam(newTeamName);
+      await createTeam(newTeamName, newTeamOrganization || (organizations.length > 1 ? (organizations.find(o => o.myRole === 'admin') || organizations[0]).id : undefined));
       setNewTeamName('');
       setIsCreatingTeam(false);
     } catch (err: any) {
@@ -188,7 +190,7 @@ export default function Team() {
     try {
       if (transferSoleOwnership && profile?.uid) {
         await transferWorkspaceOwnership(activeTeam.id, targetUserId, profile.uid);
-        setActionSuccessMsg(`Successfully transferred Workspace Ownership to ${memberName}. You are now a Workspace Member.`);
+        setActionSuccessMsg(`Successfully transferred Workspace Ownership to ${memberName}.${organizations.some(o => o.id === activeTeam.organizationId && o.myRole === 'admin') ? ' You stay an Owner, because you are an admin of the organization.' : ' You are now a Workspace Member.'}`);
       } else {
         await updateTeamMemberRole(activeTeam.id, targetUserId, 'owner');
         setActionSuccessMsg(`Successfully set ${memberName} as Workspace Owner.`);
@@ -261,6 +263,11 @@ export default function Team() {
             value={newTeamName}
             onChange={e => setNewTeamName(e.target.value)}
           />
+          {organizations.length > 1 && (
+            <select aria-label="Organization" value={newTeamOrganization || (organizations.find(o => o.myRole === 'admin') || organizations[0]).id} onChange={e => setNewTeamOrganization(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm bg-white">
+              {organizations.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          )}
           <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium">Save Workspace</button>
           <button type="button" onClick={() => setIsCreatingTeam(false)} className="px-4 py-2 bg-slate-100 text-slate-600 rounded-md text-sm font-medium">Cancel</button>
         </form>
@@ -595,7 +602,7 @@ export default function Team() {
                               
                               {canManageWorkspace && !isSelf && (
                                 <button 
-                                  onClick={() => removeTeamMember(activeTeam.id, member.userId)}
+                                  onClick={() => removeTeamMember(activeTeam.id, member.userId).catch(err => alert(err.message))}
                                   className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                                   title="Remove from Workspace"
                                 >

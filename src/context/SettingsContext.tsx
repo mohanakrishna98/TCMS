@@ -15,6 +15,8 @@ interface SettingsContextType {
   sharedRoles: AppRole[];
   loading: boolean;
   updateSettings: (teamId: string, updates: Partial<Settings>) => Promise<void>;
+  /** Copies a workspace's saved settings and roles to all workspaces of its organization, and to new ones */
+  applyToOrganization: (teamId: string) => Promise<number>;
   createRole: (teamId: string, name: string, permissions: AppRole['permissions']) => Promise<void>;
   updateRole: (id: string, updates: Partial<AppRole>) => Promise<void>;
   deleteRole: (id: string) => Promise<void>;
@@ -36,6 +38,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [loading, setLoading] = useState(true);
 
   // Loaded again when someone joins or creates a workspace
+  const [version, setVersion] = useState(0);
   const teamIds = Object.keys(myRoles).sort().join();
   useEffect(() => {
     if (!user) {
@@ -58,7 +61,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setLoading(false);
     })();
     return () => { current = false; };
-  }, [user?.id, teamIds]);
+  }, [user?.id, teamIds, version]);
 
   // Kept as stable objects, so pages can tell when the settings really change
   const settingsByTeam = useMemo(() => {
@@ -80,6 +83,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setRows(prev => [...prev.filter(s => s.teamId !== teamId), data]);
   };
 
+  const applyToOrganization = async (teamId: string) => {
+    const { data, error } = await supabase.rpc('share_workspace_settings', { p_team_id: teamId });
+    if (error) throw error;
+    setVersion(v => v + 1);
+    return data as number;
+  };
+
   const createRole = async (teamId: string, name: string, permissions: AppRole['permissions']) => {
     const { data, error } = await supabase.from('roles').insert({ teamId, name, permissions }).select().single();
     if (error) throw error;
@@ -99,7 +109,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   return (
-    <SettingsContext.Provider value={{ settingsFor, rolesFor, sharedRoles, loading, updateSettings, createRole, updateRole, deleteRole }}>
+    <SettingsContext.Provider value={{ settingsFor, rolesFor, sharedRoles, loading, updateSettings, applyToOrganization, createRole, updateRole, deleteRole }}>
       {children}
     </SettingsContext.Provider>
   );

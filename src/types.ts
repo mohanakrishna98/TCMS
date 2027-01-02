@@ -3,7 +3,14 @@ export type TestStatus = 'Untested' | 'In Progress' | 'Passed' | 'Failed' | 'Blo
 export type DefectStatus = 'Open' | 'In Progress' | 'Ready for Test' | 'Resolved' | 'Closed' | 'Deferred/Backlogged';
 export type DefectSeverity = 'Low' | 'Medium' | 'High' | 'Critical';
 
+export interface Organization {
+  id: string;
+  name: string;
+  myRole: 'admin' | 'member';
+}
+
 export interface Team {
+  organizationId?: string | null;
   isArchived?: boolean;
   id: string;
   name: string;
